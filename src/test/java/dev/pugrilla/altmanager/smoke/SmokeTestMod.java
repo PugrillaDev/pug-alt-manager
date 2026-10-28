@@ -1,0 +1,224 @@
+package dev.pugrilla.altmanager.smoke;
+
+import dev.pugrilla.altmanager.AltManager;
+import dev.pugrilla.altmanager.account.AbstractAccount;
+import dev.pugrilla.altmanager.account.AccountRepository;
+import dev.pugrilla.altmanager.account.AccountType;
+import dev.pugrilla.altmanager.account.SessionAccount;
+import dev.pugrilla.altmanager.gui.AddAccountScreen;
+import dev.pugrilla.altmanager.gui.AltManagerScreen;
+import dev.pugrilla.altmanager.gui.CreateRepositoryScreen;
+import dev.pugrilla.altmanager.gui.ManageRepositoryScreen;
+import dev.pugrilla.altmanager.gui.PreferencesScreen;
+import dev.pugrilla.altmanager.gui.SelectRepositoryScreen;
+import dev.pugrilla.altmanager.gui.SkinCustomizationScreen;
+import dev.pugrilla.altmanager.gui.ViewAccountScreen;
+import dev.pugrilla.altmanager.network.HypixelBanHandler;
+import dev.pugrilla.altmanager.storage.FileStorageManager;
+import dev.pugrilla.altmanager.storage.RepositoryEncryption;
+
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLInitializationEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.lwjgl.input.Keyboard;
+
+/**
+ * Test-only companion mod. With {@code gradlew runClient -PsmokeTest} it seeds fixture accounts in an isolated
+ * storage directory, walks through every screen of the manager while the real renderer draws them, and shuts the
+ * client down. Any exception on the client thread crashes the run, which is the failure signal.
+ */
+@Mod(modid = SmokeTestMod.MOD_ID, version = "1", name = "Pug Alt Manager Smoke Test")
+public final class SmokeTestMod {
+   public static final String MOD_ID = "pugaltmanagersmoke";
+   private static final Logger LOGGER = LogManager.getLogger("PugAltManagerSmoke");
+   private static final int DRAWS_PER_STEP = 15;
+   private final List<Runnable> steps = new ArrayList<>();
+   private AltManager manager;
+   private AccountRepository plain;
+   private AccountRepository vault;
+   private AbstractAccount alpha;
+   private AbstractAccount bravo;
+   private AbstractAccount charlie;
+   private boolean started;
+   private int step;
+   private int drawsSinceStep;
+   private int ticksSinceStep;
+
+   @Mod.EventHandler
+   public void init(FMLInitializationEvent event) {
+      if (Boolean.getBoolean("pugaltmanager.smoke")) {
+         MinecraftForge.EVENT_BUS.register(this);
+         LOGGER.info("Smoke test armed");
+      }
+   }
+
+   @SubscribeEvent
+   public void onDraw(GuiScreenEvent.DrawScreenEvent.Post event) {
+      if (this.started) {
+         this.drawsSinceStep++;
+      }
+   }
+
+   @SubscribeEvent
+   public void onTick(TickEvent.ClientTickEvent event) {
+      if (event.phase != TickEvent.Phase.END) {
+         return;
+      }
+      Minecraft minecraft = Minecraft.getMinecraft();
+      if (!this.started) {
+         if (minecraft.currentScreen instanceof GuiMainMenu) {
+            this.started = true;
+            this.setUp();
+         }
+         return;
+      }
+      this.ticksSinceStep++;
+      if (this.drawsSinceStep < DRAWS_PER_STEP || this.ticksSinceStep < 20) {
+         if (this.ticksSinceStep > 600) {
+            throw new IllegalStateException("Smoke step " + this.step + " never finished drawing");
+         }
+         return;
+      }
+      if (this.step >= this.steps.size()) {
+         LOGGER.info("SMOKE TEST PASSED ({} steps)", this.steps.size());
+         minecraft.shutdown();
+         return;
+      }
+      LOGGER.info("Smoke step {} / {}", this.step + 1, this.steps.size());
+      this.steps.get(this.step++).run();
+      this.drawsSinceStep = 0;
+      this.ticksSinceStep = 0;
+   }
+
+   private static String jwt(long expirySeconds) {
+      return "header." + Base64.getUrlEncoder().withoutPadding().encodeToString(
+         ("{\"exp\":" + expirySeconds + "}").getBytes(StandardCharsets.UTF_8)) + ".signature";
+   }
+
+   private void setUp() {
+      this.manager = (AltManager)Loader.instance().getIndexedModList().get(AltManager.MOD_ID).getMod();
+      FileStorageManager storage = this.manager.getStorageManager();
+      storage.deleteAllRepositories();
+      long now = System.currentTimeMillis();
+      this.plain = new AccountRepository("Smoke", this.manager, now, new RepositoryEncryption(false));
+      this.alpha = new SessionAccount("SmokeAlpha", UUID.randomUUID(), jwt(now / 1000L + 3600L));
+      this.bravo = new SessionAccount("smokeBravo", UUID.randomUUID(), jwt(now / 1000L - 3600L));
+      this.charlie = new SessionAccount("SmokeCharlie", UUID.randomUUID(), "opaque-token");
+      this.plain.addAccount(this.alpha);
+      this.plain.addAccount(this.bravo);
+      this.plain.addAccount(this.charlie);
+      this.bravo.setLastUsed(now - 7200000L);
+      this.vault = new AccountRepository("Vault", this.manager, now, new RepositoryEncryption("smoke-password"));
+      this.vault.addAccount(new SessionAccount("VaultUser", UUID.randomUUID(), jwt(now / 1000L + 60L)));
+      storage.createRepository(this.plain);
+      storage.createRepository(this.vault);
+      storage.setSelectedRepository(this.plain);
+      storage.setBanExpiry(this.alpha.getUuid(), HypixelBanHandler.NOT_BANNED);
+      storage.setBanExpiry(this.bravo.getUuid(), now + 86400000L);
+      storage.setBanExpiry(this.charlie.getUuid(), HypixelBanHandler.PERMANENT_BAN);
+      AltManagerScreen main = this.manager.getMainScreen();
+      Minecraft minecraft = Minecraft.getMinecraft();
+
+      this.steps.add(() -> {
+         main.prepareOpen();
+         minecraft.displayGuiScreen(main);
+      });
+      this.steps.add(() -> {
+         this.plain.setSelectedAccount(this.bravo);
+         main.getMultiSelectionAccounts().add(this.alpha);
+         main.getMultiSelectionAccounts().add(this.charlie);
+      });
+      this.steps.add(() -> {
+         main.getMultiSelectionAccounts().clear();
+         storage.setSearchTerm("smoke");
+         main.invalidateAllViewingLists();
+      });
+      this.steps.add(() -> {
+         storage.setSearchTerm("");
+         main.invalidateAllViewingLists();
+         key(main, Keyboard.KEY_DOWN);
+         key(main, Keyboard.KEY_DOWN);
+         key(main, Keyboard.KEY_UP);
+      });
+      this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.alpha)));
+      this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.bravo)));
+      this.steps.add(() -> main.openChild(new SkinCustomizationScreen(main, this.charlie, this.manager)));
+      for (AccountType type : AccountType.values()) {
+         this.steps.add(() -> {
+            storage.setSelectedAddAccountType(type);
+            main.openChild(new AddAccountScreen(this.manager, main, this.plain));
+         });
+      }
+      this.steps.add(() -> main.openChild(new CreateRepositoryScreen(main, this.manager)));
+      this.steps.add(() -> main.openChild(new ManageRepositoryScreen(main, this.manager, this.plain)));
+      this.steps.add(() -> main.openChild(new SelectRepositoryScreen(main, this.manager, null)));
+      this.steps.add(() -> main.openChild(new SelectRepositoryScreen(main, this.manager, "Move 2 accounts to", target -> { })));
+      this.steps.add(() -> main.openChild(new PreferencesScreen(this.manager, main)));
+      this.steps.add(() -> {
+         storage.setSelectedRepository(this.vault);
+         try {
+            this.vault.lock();
+         } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+         }
+         main.openChild(main);
+      });
+      this.steps.add(() -> {
+         if (!this.vault.getEncryption().tryDecryptWithPassword("smoke-password")) {
+            throw new IllegalStateException("Vault did not unlock with its password");
+         }
+         try {
+            for (AbstractAccount account : this.vault.getAccountList()) {
+               account.decryptIfWaitingPassword();
+            }
+         } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+         }
+         this.vault.invalidateViewingAccountList();
+         main.openChild(new ManageRepositoryScreen(main, this.manager, this.vault));
+      });
+      this.steps.add(() -> {
+         this.vault.setEncryption(new RepositoryEncryption("second-password"));
+         try {
+            storage.save();
+         } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+         }
+         main.openChild(main);
+      });
+      this.steps.add(() -> {
+         storage.deleteAllRepositories();
+         try {
+            storage.save();
+         } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+         }
+         minecraft.displayGuiScreen(new GuiMainMenu());
+      });
+   }
+
+   private static void key(GuiScreen screen, int keyCode) {
+      try {
+         Method method = GuiScreen.class.getDeclaredMethod("keyTyped", char.class, int.class);
+         method.setAccessible(true);
+         method.invoke(screen, '\0', keyCode);
+      } catch (ReflectiveOperationException failure) {
+         throw new IllegalStateException(failure);
+      }
+   }
+}

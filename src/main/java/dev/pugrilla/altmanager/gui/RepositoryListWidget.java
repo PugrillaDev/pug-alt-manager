@@ -7,29 +7,37 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiListExtended;
 import net.minecraft.client.gui.GuiListExtended.IGuiListEntry;
+
 public final class RepositoryListWidget extends GuiListExtended {
    private final List<AccountRepository> repositories;
    private final AltManager altManager;
+   private static final EmptyAccountListEntry NO_REPOSITORIES = new EmptyAccountListEntry("No repositories yet. Create one or import a file.");
 
    public RepositoryListWidget(Minecraft minecraft, AltManager altmanager) {
-      super(minecraft, 0, 0, 32, 0, 28);
+      super(minecraft, 0, 0, 32, 0, 30);
       this.repositories = altmanager.getStorageManager().getRepositories();
       this.altManager = altmanager;
    }
 
+   @Override
+   public int getListWidth() {
+      return AccountListWidget.listWidthFor(this.width);
+   }
+
+   @Override
    protected int getScrollBarX() {
-      return super.getScrollBarX() + 30;
+      return this.width / 2 + this.getListWidth() / 2 + 4;
    }
 
    protected boolean isSelected(int i) {
-      return this.repositories.indexOf(this.altManager.getMainScreen().getSelectedRepository()) == i;
+      return false;
    }
 
    public IGuiListEntry getListEntry(int i) {
-      return this.repositories.get(i);
+      return this.repositories.isEmpty() ? NO_REPOSITORIES : this.repositories.get(i);
    }
 
    protected int getSize() {
-      return this.repositories.size();
+      return Math.max(1, this.repositories.size());
    }
 }

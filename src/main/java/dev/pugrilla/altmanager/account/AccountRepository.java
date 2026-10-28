@@ -1,17 +1,21 @@
 package dev.pugrilla.altmanager.account;
 
 import dev.pugrilla.altmanager.AltManager;
+import dev.pugrilla.altmanager.gui.AltManagerScreen;
 import dev.pugrilla.altmanager.storage.RepositoryEncryption;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 import dev.pugrilla.altmanager.util.ColorUtils;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiListExtended.IGuiListEntry;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.EnumChatFormatting;
+
 public final class AccountRepository implements IGuiListEntry {
    private final AltManager altManager;
    private String name;
@@ -19,7 +23,7 @@ public final class AccountRepository implements IGuiListEntry {
    private long lastAccessed;
    private final List<AbstractAccount> accounts = new ArrayList<>();
    private AbstractAccount selectedAccount;
-   private final RepositoryEncryption encryption;
+   private RepositoryEncryption encryption;
    private volatile List<AbstractAccount> viewingAccounts;
 
    public AccountRepository(String s, AltManager altmanager, long i, RepositoryEncryption RepositoryEncryption) {
@@ -39,6 +43,41 @@ public final class AccountRepository implements IGuiListEntry {
 
    public RepositoryEncryption getEncryption() {
       return this.encryption;
+   }
+
+   public boolean isUnlocked() {
+      return this.encryption.isDecrypted();
+   }
+
+   /**
+    * Replaces the password protection of an unlocked repository. Every account re-encrypts itself lazily with the
+    * new key on the next save, so the repository must be fully decrypted first.
+    */
+   public void setEncryption(RepositoryEncryption replacement) {
+      if (!this.encryption.isDecrypted()) {
+         throw new IllegalStateException("Unlock the repository before changing its password");
+      }
+      for (AbstractAccount account : this.accounts) {
+         if (account.hasPendingEncryptedData()) {
+            throw new IllegalStateException("Account " + account.getUsername() + " is still waiting for decryption");
+         }
+      }
+      this.encryption = replacement;
+      this.invalidateViewingAccountList();
+      this.requestAutoSave();
+   }
+
+   /** Re-encrypts every account with the current key and forgets the password until it is entered again. */
+   public void lock() throws IOException {
+      if (!this.encryption.isEnabled() || !this.encryption.isDecrypted()) {
+         return;
+      }
+      for (AbstractAccount account : this.accounts) {
+         account.prepareForLock();
+      }
+      this.encryption.lock();
+      this.invalidateViewingAccountList();
+      this.requestAutoSave();
    }
 
    public long getCreationTime() {
@@ -137,38 +176,27 @@ public final class AccountRepository implements IGuiListEntry {
    public void setSelected(int i, int j, int k) {
    }
 
-   public void drawEntry(int i1, int i, int j, int k, int j1, int k1, int l1, boolean flag) {
+   public void drawEntry(int index, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered) {
       Minecraft minecraft = Minecraft.getMinecraft();
-      boolean flag1 = this.altManager.getMainScreen().getSelectedRepository() == this;
-      int l = 140;
-      if (flag1) {
-         l += 90;
-      }
-
-      if (flag) {
-         l += 40;
-      }
-
-      l = Math.min(l, 255);
+      AltManagerScreen screen = this.altManager.getMainScreen();
+      boolean selected = screen.getSelectedRepository() == this;
       GlStateManager.enableBlend();
-      String s = (flag1 ? EnumChatFormatting.BOLD.toString() : "") + this.name;
-      minecraft.fontRendererObj.drawStringWithShadow(s, i + k / 2.0F - minecraft.fontRendererObj.getStringWidth(s) / 2.0F, j + 2, ColorUtils.grayscaleWithAlpha(190, l));
-      ArrayList arraylist = new ArrayList(3);
-      arraylist.add(
-         EnumChatFormatting.AQUA.toString() + this.getAccountCount() + EnumChatFormatting.RESET + " account" + (this.getAccountCount() == 1 ? "" : "s")
-      );
-      if (this.lastAccessed == 0L) {
-         arraylist.add("never used");
-      } else {
-         arraylist.add(AltManagerUtils.formatRelativeTime(this.lastAccessed, " ago"));
+      int panel = selected ? ColorUtils.rgba(70, 72, 78, 205) : hovered ? ColorUtils.rgba(52, 54, 60, 190) : ColorUtils.rgba(38, 40, 44, 160);
+      Gui.drawRect(x - 1, y - 1, x + width - 3, y + height + 1, panel);
+      if (selected) {
+         Gui.drawRect(x - 1, y - 1, x + 1, y + height + 1, 0xFF9DF3B5);
       }
-
+      int brightness = selected ? 255 : hovered ? 230 : 200;
+      String title = this.name;
+      minecraft.fontRendererObj.drawStringWithShadow(title, x + width / 2.0F - minecraft.fontRendererObj.getStringWidth(title) / 2.0F, y + 3, ColorUtils.grayscale(brightness));
+      ArrayList<String> details = new ArrayList<>(3);
+      details.add(EnumChatFormatting.AQUA.toString() + this.getAccountCount() + EnumChatFormatting.RESET + " account" + (this.getAccountCount() == 1 ? "" : "s"));
+      details.add(this.lastAccessed == 0L ? "never opened" : "opened " + AltManagerUtils.formatRelativeTime(this.lastAccessed, " ago"));
       if (this.encryption.isEnabled()) {
-         arraylist.add("encrypted");
+         details.add(this.encryption.isDecrypted() ? EnumChatFormatting.GREEN + "unlocked" : EnumChatFormatting.GOLD + "locked");
       }
-
-      String s1 = String.join(EnumChatFormatting.GRAY + ", " + EnumChatFormatting.RESET, arraylist);
-      minecraft.fontRendererObj.drawStringWithShadow(s1, i + k / 2.0F - minecraft.fontRendererObj.getStringWidth(s1) / 2.0F, j + 13, ColorUtils.grayscaleWithAlpha(210, l - 10));
+      String subtitle = String.join(EnumChatFormatting.DARK_GRAY + "  |  " + EnumChatFormatting.RESET, details);
+      minecraft.fontRendererObj.drawStringWithShadow(subtitle, x + width / 2.0F - minecraft.fontRendererObj.getStringWidth(subtitle) / 2.0F, y + 14, ColorUtils.grayscale(brightness - 50));
    }
 
    public boolean mousePressed(int i, int j, int k, int l, int i1, int j1) {
@@ -207,19 +235,17 @@ public final class AccountRepository implements IGuiListEntry {
 
    @Override
    public String toString() {
-      return "AccountRepository{altManager="
-         + this.altManager
-         + ", name='"
+      return "AccountRepository{name='"
          + this.name
          + '\''
          + ", creationTime="
          + this.creationTime
-         + ", accountList="
-         + this.accounts
+         + ", accounts="
+         + this.accounts.size()
          + ", selectedAccount="
          + (this.selectedAccount == null ? null : this.selectedAccount.getUsername())
-         + ", encryption="
-         + this.encryption
+         + ", encrypted="
+         + this.encryption.isEnabled()
          + '}';
    }
 }

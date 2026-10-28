@@ -48,7 +48,7 @@ public final class BanCheckNetworkManager extends NetworkManager {
    protected void channelRead0(ChannelHandlerContext channelhandlercontext, Packet packet) throws Exception {
       if (this.isChannelOpen()) {
          if (packet instanceof S00PacketDisconnect) {
-            System.out.println(((S00PacketDisconnect)packet).func_149603_c().getFormattedText());
+            this.altManager.getLogger().info("Ban check for {} finished: {}", this.session.getUsername(), ((S00PacketDisconnect)packet).func_149603_c().getUnformattedText());
             this.altManager
                .getEventListener()
                .getServerBanHandler()

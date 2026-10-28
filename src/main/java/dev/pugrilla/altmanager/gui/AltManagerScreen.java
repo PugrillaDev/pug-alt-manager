@@ -2,13 +2,11 @@ package dev.pugrilla.altmanager.gui;
 
 import dev.pugrilla.altmanager.account.AbstractAccount;
 import dev.pugrilla.altmanager.account.AccountRepository;
-import dev.pugrilla.altmanager.account.AccountSortMode;
 import dev.pugrilla.altmanager.AltManager;
 import dev.pugrilla.altmanager.storage.StorageManager;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 import dev.pugrilla.altmanager.util.ColorUtils;
 
-import java.awt.Color;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,10 +15,15 @@ import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiMultiplayer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.gui.GuiYesNo;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.EnumChatFormatting;
+import org.lwjgl.input.Keyboard;
+
 public final class AltManagerScreen extends GuiScreen {
+   private static final int LIST_TOP = 32;
+   private static final int LIST_BOTTOM_MARGIN = 78;
    private final StorageManager storageManager;
    private final AltManager altManager;
    private AccountListWidget accountList;
@@ -32,6 +35,7 @@ public final class AltManagerScreen extends GuiScreen {
    private GuiButton switchRepositoryButton;
    private GuiButton manageRepositoryButton;
    private GuiButton preferencesButton;
+   private GuiButton lockButton;
    private GuiButton moveSelectedButton;
    private GuiButton deleteSelectedButton;
    private GuiButton multiplayerButton;
@@ -41,76 +45,97 @@ public final class AltManagerScreen extends GuiScreen {
    private GuiTextField searchField;
    private AccountRepository previousRepository;
    private String rowStatusTooltip;
+   private boolean scrollToTopOnInit = true;
    private final StatusMessageRenderer statusRenderer = new StatusMessageRenderer();
-   private List<AbstractAccount> multiSelectionAccounts = new ArrayList<>();
+   private final List<AbstractAccount> multiSelectionAccounts = new ArrayList<>();
+   private AbstractAccount selectionAnchor;
 
    public AltManagerScreen(StorageManager StorageManager, AltManager altmanager) {
       this.storageManager = StorageManager;
       this.altManager = altmanager;
    }
 
+   /** Called right before the screen is opened from another menu, so the list starts at the top. */
+   public void prepareOpen() {
+      this.scrollToTopOnInit = true;
+   }
+
+   /** Opens a child screen and keeps the list position for when it returns here. */
+   public void openChild(GuiScreen child) {
+      this.scrollToTopOnInit = false;
+      this.mc.displayGuiScreen(child);
+   }
+
    public void initGui() {
       if (this.accountList == null) {
          this.accountList = new AccountListWidget(this.mc, this.width, this.height, this.altManager.getStorageManager());
-         this.accountList.registerScrollButtons(7, 8);
       }
 
       this.invalidateAllViewingLists();
       this.resetButtons();
-      this.accountList.scrollBy(-this.accountList.getAmountScrolled());
+      if (this.scrollToTopOnInit) {
+         this.accountList.scrollToTop();
+      }
+      this.scrollToTopOnInit = false;
       this.previousRepository = this.getSelectedRepository();
+      if (this.passwordField.getVisible() && !this.searchField.isFocused()) {
+         this.passwordField.setFocused(true);
+      }
    }
 
    public void onGuiClosed() {
       this.multiSelectionAccounts.clear();
+      this.selectionAnchor = null;
    }
 
    public List<AbstractAccount> getMultiSelectionAccounts() {
       return this.multiSelectionAccounts;
    }
 
+   public AbstractAccount getSelectionAnchor() {
+      return this.selectionAnchor;
+   }
+
+   public void setSelectionAnchor(AbstractAccount account) {
+      this.selectionAnchor = account;
+   }
+
    private void resetButtons() {
       this.buttonList.clear();
-      this.loginButton = new GuiButton(7, this.width / 2 - 154, this.height - 28, 70, 20, "Login");
-      this.buttonList.add(this.loginButton);
-      this.addButton = new GuiButton(2, this.width / 2 + 4, this.height - 28, 70, 20, "Add");
-      this.buttonList.add(this.addButton);
-      this.viewButton = new GuiButton(8, this.width / 2 - 74, this.height - 28, 70, 20, "View");
-      this.buttonList.add(this.viewButton);
-      this.buttonList.add(this.cancelButton = new GuiButton(0, this.width / 2 + 4 + 76, this.height - 28, 75, 20, "Cancel"));
-      this.manageRepositoryButton = new GuiButton(1, this.width / 2 - 154, this.height - 52, 110, 20, "Manage repository");
-      this.buttonList.add(this.manageRepositoryButton);
-      this.buttonList.add(this.switchRepositoryButton = new GuiButton(6, this.width / 2 - 40, this.height - 52, 80, 20, ""));
-      this.createRepositoryButton = new GuiButton(4, this.width / 2 + 44, this.height - 52, 110, 20, "");
+      int center = this.width / 2;
+      int bottomRow = this.height - 28;
+      int upperRow = this.height - 52;
+      this.buttonList.add(this.loginButton = new GuiButton(7, center - 154, bottomRow, 70, 20, "Login"));
+      this.buttonList.add(this.viewButton = new GuiButton(8, center - 74, bottomRow, 70, 20, "View"));
+      this.buttonList.add(this.addButton = new GuiButton(2, center + 4, bottomRow, 70, 20, "Add"));
+      this.buttonList.add(this.cancelButton = new GuiButton(0, center + 80, bottomRow, 75, 20, "Back"));
+      this.buttonList.add(this.manageRepositoryButton = new GuiButton(1, center - 154, upperRow, 110, 20, "Manage repository"));
+      this.buttonList.add(this.switchRepositoryButton = new GuiButton(6, center - 40, upperRow, 80, 20, ""));
+      this.buttonList.add(this.createRepositoryButton = new GuiButton(4, center + 44, upperRow, 110, 20, ""));
       if (this.passwordField == null) {
          this.passwordField = new GuiTextField(0, this.fontRendererObj, 0, 0, 200, 20);
          this.passwordField.setMaxStringLength(128);
       }
 
       if (this.searchField == null) {
-         this.searchField = new GuiTextField(1, this.fontRendererObj, 0, 0, 100, 20);
+         this.searchField = new GuiTextField(1, this.fontRendererObj, 0, 0, 110, 20);
          this.searchField.setMaxStringLength(32);
          this.searchField.setFocused(false);
          this.searchField.setText(this.altManager.getStorageManager().getSearchTerm());
       }
 
-      this.buttonList.add(this.unlockButton = new GuiButton(11, this.width / 2 - 55, 81, 110, 20, "Unlock Repository"));
-      this.passwordField.xPosition = this.width / 2 - 100;
+      this.buttonList.add(this.unlockButton = new GuiButton(11, center - 55, 86, 110, 20, "Unlock"));
+      this.passwordField.xPosition = center - 100;
       this.passwordField.yPosition = this.unlockButton.yPosition - 25;
       this.searchField.xPosition = this.width - 4 - this.searchField.width;
       this.searchField.yPosition = 4;
-      this.buttonList.add(this.createRepositoryButton);
       this.buttonList.add(this.preferencesButton = new GuiButton(9, 3, 4, 90, 20, "Preferences"));
+      this.buttonList.add(this.lockButton = new GuiButton(15, 96, 4, 50, 20, "Lock"));
       this.buttonList.add(this.deleteSelectedButton = new GuiButton(13, 3, 4, 60, 20, EnumChatFormatting.RED + "Delete"));
-      this.buttonList.add(this.moveSelectedButton = new GuiButton(14, 65, 4, 50, 20, "Move"));
-      this.buttonList
-         .add(
-            this.multiplayerButton = new GuiButton(
-               10, this.width - 108, this.height - 28, 100, 20, I18n.format("menu.multiplayer", new Object[0])
-            )
-         );
-      this.buttonList.add(this.sortButton = new GuiButton(12, 8, this.height - 28, 110, 20, ""));
-      this.accountList.setDimensions(this.width, this.height, 32, this.height - 78);
+      this.buttonList.add(this.moveSelectedButton = new GuiButton(14, 66, 4, 50, 20, "Move"));
+      this.buttonList.add(this.multiplayerButton = new GuiButton(10, this.width - 108, bottomRow, 100, 20, I18n.format("menu.multiplayer", new Object[0])));
+      this.buttonList.add(this.sortButton = new GuiButton(12, 8, bottomRow, 130, 20, ""));
+      this.accountList.setDimensions(this.width, this.height, LIST_TOP, this.height - LIST_BOTTOM_MARGIN);
       this.setButtonText();
       this.setButtonEnabledStatus();
    }
@@ -118,107 +143,179 @@ public final class AltManagerScreen extends GuiScreen {
    private void setButtonText() {
       this.createRepositoryButton.displayString = (this.storageManager.getRepositoryCount() == 0 ? EnumChatFormatting.UNDERLINE : "") + "Create repository";
       this.switchRepositoryButton.displayString = String.format("Switch %s(%d)", EnumChatFormatting.GRAY, this.storageManager.getRepositoryCount());
-      AccountRepository AccountRepository = this.getSelectedRepository();
-      boolean flag = AccountRepository != null && !AccountRepository.getEncryption().isDecrypted();
-      this.passwordField.setVisible(flag);
-      this.unlockButton.visible = flag;
-      if (flag) {
+      AccountRepository repository = this.getSelectedRepository();
+      boolean locked = repository != null && !repository.getEncryption().isDecrypted();
+      this.passwordField.setVisible(locked);
+      this.unlockButton.visible = locked;
+      if (locked) {
          this.unlockButton.enabled = !this.passwordField.getText().isEmpty();
       }
 
-      this.searchField.setVisible(!flag && AccountRepository != null);
-      this.sortButton.displayString = "Sort by: " + EnumChatFormatting.GRAY + this.altManager.getStorageManager().getAccountSortMode().getName();
-      boolean flag1 = this.hasMultiSelection();
-      this.preferencesButton.visible = !flag1;
-      this.moveSelectedButton.visible = flag1;
-      this.deleteSelectedButton.visible = flag1;
+      this.searchField.setVisible(!locked && repository != null);
+      this.sortButton.displayString = "Sort: " + EnumChatFormatting.GRAY + this.altManager.getStorageManager().getAccountSortMode().getName();
+      boolean multi = this.hasMultiSelection();
+      this.preferencesButton.visible = !multi;
+      this.lockButton.visible = !multi && repository != null && repository.getEncryption().isEnabled() && repository.getEncryption().isDecrypted();
+      this.moveSelectedButton.visible = multi;
+      this.deleteSelectedButton.visible = multi;
    }
 
    protected void actionPerformed(GuiButton guibutton) throws IOException {
       if (guibutton == this.createRepositoryButton) {
-         this.mc.displayGuiScreen(new CreateRepositoryScreen(this, this.altManager));
+         this.openChild(new CreateRepositoryScreen(this, this.altManager));
       } else if (guibutton == this.switchRepositoryButton) {
-         this.mc.displayGuiScreen(new SelectRepositoryScreen(this, this.altManager, null));
+         this.openChild(new SelectRepositoryScreen(this, this.altManager, null));
       } else if (guibutton == this.manageRepositoryButton) {
-         this.mc.displayGuiScreen(new ManageRepositoryScreen(this, this.altManager, this.getSelectedRepository()));
-      } else if (guibutton.id == 0) {
+         this.openChild(new ManageRepositoryScreen(this, this.altManager, this.getSelectedRepository()));
+      } else if (guibutton == this.cancelButton) {
          this.back();
       } else if (guibutton == this.deleteSelectedButton) {
-         List<AbstractAccount> list = this.getMultiSelectionAccounts();
-         AbstractAccount[] selectedAccounts = list.toArray(new AbstractAccount[0]);
-
-         for (AbstractAccount account : selectedAccounts) {
-            account.getRepository().deleteAccount(account);
-         }
-
-         this.getMultiSelectionAccounts().clear();
+         this.confirmDeleteSelection();
       } else if (guibutton == this.moveSelectedButton) {
-         AbstractAccount[] accountsToMove = this.getMultiSelectionAccounts().toArray(new AbstractAccount[0]);
-         this.mc.displayGuiScreen(new SelectRepositoryScreen(this, this.altManager, targetRepository -> {
-            if (targetRepository != null) {
-               for (AbstractAccount account : accountsToMove) {
-                  account.getRepository().deleteAccount(account);
-                  targetRepository.addAccount(account);
-               }
-            }
-         }));
-         this.getMultiSelectionAccounts().clear();
-      } else if (guibutton.id == 2) {
-         this.mc.displayGuiScreen(new AddAccountScreen(this.altManager, this, this.getSelectedRepository()));
-      } else if (guibutton.id == 7) {
-         this.getSelectedRepository().getSelectedAccount().setMinecraftSessionAndRefreshIfNeeded();
-      } else if (guibutton.id == 8) {
-         this.mc.displayGuiScreen(new ViewAccountScreen(this.altManager, this, this.storageManager.getSelectedAccount()));
-      } else if (guibutton.id == 9) {
-         this.mc.displayGuiScreen(new PreferencesScreen(this.altManager, this));
-      } else if (guibutton.id == 10) {
-         this.mc.displayGuiScreen(new GuiMultiplayer(this));
-      } else if (guibutton.id == 11) {
-         AccountRepository AccountRepository = this.getSelectedRepository();
-         if (AccountRepository != null && !AccountRepository.getEncryption().isDecrypted()) {
-            String s = this.passwordField.getText();
-            if (!AccountRepository.getEncryption().tryDecryptWithPassword(s)) {
-               this.statusRenderer.setStatus("Repository password is incorrect", 2000);
-            } else {
-               try {
-                  for (AbstractAccount AbstractAccount : AccountRepository.getAccountList()) {
-                     AbstractAccount.decryptIfWaitingPassword();
-                  }
-
-                  this.altManager.getStorageManager().setAutoSaveRequired();
-               } catch (Throwable throwable) {
-                  AccountRepository.getEncryption().lock();
-                  throwable.printStackTrace();
-                  this.statusRenderer.setStatus("Decrypting repository failed. Check console!", 10000);
-               }
-            }
-
-            this.passwordField.setText("");
+         this.moveSelection();
+      } else if (guibutton == this.addButton) {
+         this.openChild(new AddAccountScreen(this.altManager, this, this.getSelectedRepository()));
+      } else if (guibutton == this.loginButton) {
+         this.loginSelectedAccount();
+      } else if (guibutton == this.viewButton) {
+         AbstractAccount account = this.storageManager.getSelectedAccount();
+         if (account != null) {
+            this.openChild(new ViewAccountScreen(this.altManager, this, account));
          }
+      } else if (guibutton == this.preferencesButton) {
+         this.openChild(new PreferencesScreen(this.altManager, this));
+      } else if (guibutton == this.lockButton) {
+         this.lockSelectedRepository();
+      } else if (guibutton == this.multiplayerButton) {
+         this.openChild(new GuiMultiplayer(this));
+      } else if (guibutton == this.unlockButton) {
+         this.unlockSelectedRepository();
       } else if (guibutton == this.sortButton) {
-         this.altManager
-            .getStorageManager()
-            .setAccountSortMode(AccountSortMode.values()[(this.altManager.getStorageManager().getAccountSortMode().ordinal() + 1) % AccountSortMode.values().length]);
+         this.altManager.getStorageManager().setAccountSortMode(this.altManager.getStorageManager().getAccountSortMode().next());
          this.invalidateAllViewingLists();
-         this.multiSelectionAccounts.clear();
+         this.clearMultiSelection();
       }
+   }
+
+   private void loginSelectedAccount() {
+      AccountRepository repository = this.getSelectedRepository();
+      AbstractAccount account = repository == null ? null : repository.getSelectedAccount();
+      if (account != null && repository.getEncryption().isDecrypted() && !this.altManager.getSessionController().isSwitching(account)) {
+         account.setMinecraftSessionAndRefreshIfNeeded();
+      }
+   }
+
+   private void unlockSelectedRepository() {
+      AccountRepository repository = this.getSelectedRepository();
+      if (repository == null || repository.getEncryption().isDecrypted()) {
+         return;
+      }
+      String password = this.passwordField.getText();
+      if (password.isEmpty()) {
+         return;
+      }
+      if (!repository.getEncryption().tryDecryptWithPassword(password)) {
+         this.statusRenderer.setStatus("Repository password is incorrect.", 3000);
+      } else {
+         try {
+            for (AbstractAccount account : repository.getAccountList()) {
+               account.decryptIfWaitingPassword();
+            }
+
+            repository.invalidateViewingAccountList();
+            this.altManager.getStorageManager().setAutoSaveRequired();
+            this.accountList.scrollToTop();
+         } catch (Throwable throwable) {
+            repository.getEncryption().lock();
+            this.altManager.getLogger().error("Decrypting repository failed", throwable);
+            this.statusRenderer.setStatus("Decrypting the repository failed. Check the log for details.", 10000);
+         }
+      }
+
+      this.passwordField.setText("");
+   }
+
+   private void lockSelectedRepository() {
+      AccountRepository repository = this.getSelectedRepository();
+      if (repository == null || !repository.getEncryption().isEnabled() || !repository.getEncryption().isDecrypted()) {
+         return;
+      }
+      try {
+         repository.lock();
+         this.clearMultiSelection();
+         this.passwordField.setText("");
+         this.passwordField.setFocused(true);
+         this.statusRenderer.setStatus("Repository " + repository.getName() + " locked.", 3000);
+      } catch (IOException failure) {
+         this.altManager.getLogger().error("Locking repository failed", failure);
+         this.statusRenderer.setStatus("Locking the repository failed. Check the log for details.", 5000);
+      }
+   }
+
+   private void confirmDeleteSelection() {
+      List<AbstractAccount> targets = new ArrayList<>(this.getSelectionOrHighlighted());
+      if (targets.isEmpty()) {
+         return;
+      }
+      String subject = targets.size() == 1
+         ? "account " + EnumChatFormatting.GRAY + targets.get(0).getUsername() + EnumChatFormatting.RESET
+         : EnumChatFormatting.GRAY + String.valueOf(targets.size()) + EnumChatFormatting.RESET + " accounts";
+      this.openChild(new GuiYesNo((confirmed, id) -> {
+         if (confirmed) {
+            for (AbstractAccount account : targets) {
+               AccountRepository owner = account.getRepository();
+               if (owner != null) {
+                  owner.deleteAccount(account);
+               }
+            }
+            this.clearMultiSelection();
+            this.setStatus("Deleted " + targets.size() + " account" + (targets.size() == 1 ? "" : "s") + ".");
+         }
+         this.openChild(this);
+      }, "Delete " + subject + "?", "This cannot be undone.", 0));
+   }
+
+   private void moveSelection() {
+      AbstractAccount[] accountsToMove = this.getSelectionOrHighlighted().toArray(new AbstractAccount[0]);
+      if (accountsToMove.length == 0) {
+         return;
+      }
+      String title = "Move " + accountsToMove.length + " account" + (accountsToMove.length == 1 ? "" : "s") + " to";
+      this.openChild(new SelectRepositoryScreen(this, this.altManager, title, targetRepository -> {
+         if (targetRepository == null || !targetRepository.getEncryption().isDecrypted()) {
+            return;
+         }
+         int moved = 0;
+         for (AbstractAccount account : accountsToMove) {
+            AccountRepository owner = account.getRepository();
+            if (owner != null && owner != targetRepository) {
+               owner.deleteAccount(account);
+               targetRepository.addAccount(account);
+               moved++;
+            }
+         }
+         if (moved > 0) {
+            this.setStatus("Moved " + moved + " account" + (moved == 1 ? "" : "s") + " to " + targetRepository.getName() + ".");
+         }
+      }));
+      this.clearMultiSelection();
+   }
+
+   private List<AbstractAccount> getSelectionOrHighlighted() {
+      if (!this.multiSelectionAccounts.isEmpty()) {
+         return this.multiSelectionAccounts;
+      }
+      List<AbstractAccount> single = new ArrayList<>(1);
+      AccountRepository repository = this.getSelectedRepository();
+      if (repository != null && repository.getEncryption().isDecrypted() && repository.getSelectedAccount() != null) {
+         single.add(repository.getSelectedAccount());
+      }
+      return single;
    }
 
    public void invalidateAllViewingLists() {
       for (AccountRepository AccountRepository : this.altManager.getStorageManager().getRepositories()) {
          AccountRepository.invalidateViewingAccountList();
-      }
-   }
-
-   public void scrollToAccount(AbstractAccount AbstractAccount) {
-      AccountRepository AccountRepository = this.getSelectedRepository();
-      if (AccountRepository != null) {
-         int i = AccountRepository.getViewingAccountList().indexOf(AbstractAccount);
-         if (i != -1) {
-            int j = Math.max(i - 2, 0);
-            int k = j * this.accountList.getSlotHeight() - this.accountList.getAmountScrolled();
-            this.accountList.scrollBy(k);
-         }
       }
    }
 
@@ -228,56 +325,55 @@ public final class AltManagerScreen extends GuiScreen {
    }
 
    private void setButtonEnabledStatus() {
-      AccountRepository AccountRepository = this.getSelectedRepository();
-      boolean unlocked = AccountRepository != null && AccountRepository.getEncryption().isDecrypted();
+      AccountRepository repository = this.getSelectedRepository();
+      boolean unlocked = repository != null && repository.getEncryption().isDecrypted();
       AbstractAccount account = this.storageManager.getSelectedAccount();
-      this.loginButton.enabled = unlocked && account != null && !this.altManager.getSessionController().isSwitching(account);
+      boolean switching = account != null && this.altManager.getSessionController().isSwitching(account);
+      this.loginButton.enabled = unlocked && account != null && !switching;
+      this.loginButton.displayString = switching ? "Working..." : "Login";
       this.viewButton.enabled = unlocked && account != null;
       this.addButton.enabled = unlocked;
-      this.loginButton.displayString = account != null && this.altManager.getSessionController().isSwitching(account) ? "Working..." : "Login";
-      this.manageRepositoryButton.enabled = AccountRepository != null;
+      this.manageRepositoryButton.enabled = repository != null;
       this.multiplayerButton.visible = this.altManager.getStorageManager().isMultiplayerButtonVisible()
          && this.multiplayerButton.xPosition > this.cancelButton.xPosition + this.cancelButton.width + 4;
-      this.sortButton.visible = this.sortButton.xPosition + this.sortButton.width < this.loginButton.xPosition - 4
-         && AccountRepository != null
-         && AccountRepository.getEncryption().isDecrypted();
+      this.sortButton.visible = this.sortButton.xPosition + this.sortButton.width < this.loginButton.xPosition - 4 && unlocked;
    }
 
-   public void drawAccountManagerHeader(String s, int i) {
-      String s1;
-      if (this.getSelectedRepository() == null) {
-         s1 = EnumChatFormatting.RED + "No repository selected";
+   public void drawAccountManagerHeader(String title, int screenWidth) {
+      this.drawCenteredString(this.fontRendererObj, title, screenWidth / 2, 9, ColorUtils.TEXT_PRIMARY);
+      String subtitle;
+      AccountRepository repository = this.getSelectedRepository();
+      if (repository == null) {
+         subtitle = EnumChatFormatting.RED + "No repository selected";
       } else {
-         s1 = this.getSelectedRepository().getName() + EnumChatFormatting.GRAY + " (" + this.getSelectedRepository().getAccountCount() + ")";
+         int total = repository.getAccountCount();
+         int shown = repository.getEncryption().isDecrypted() ? repository.getViewingAccountList().size() : total;
+         String count = shown == total ? String.valueOf(total) : shown + "/" + total;
+         subtitle = repository.getName() + EnumChatFormatting.GRAY + " (" + count + ")";
       }
-
-      this.drawCenteredString(this.fontRendererObj, s, i / 2, 10, 16777215);
-      this.drawSmallStringWithShadow(s1, i * 0.5F - this.fontRendererObj.getStringWidth(s1) * 0.5F * 0.5F, 21.5F, 16777215);
+      this.drawCenteredString(this.fontRendererObj, subtitle, screenWidth / 2, 20, ColorUtils.TEXT_SECONDARY);
    }
 
    public int drawSmallStringWithShadow(String s, float f, float f1, int i) {
-      GlStateManager.scale(0.5, 0.5, 0.5);
-      int j = this.mc.fontRendererObj.drawStringWithShadow(s, f * 2.0F, f1 * 2.0F, i);
-      GlStateManager.scale(2.0, 2.0, 2.0);
+      GlStateManager.pushMatrix();
+      GlStateManager.scale(0.5F, 0.5F, 0.5F);
+      int j = net.minecraft.client.Minecraft.getMinecraft().fontRendererObj.drawStringWithShadow(s, f * 2.0F, f1 * 2.0F, i);
+      GlStateManager.popMatrix();
       return j;
    }
 
    private void drawMultiSelection() {
-      List list = this.multiSelectionAccounts;
-      GlStateManager.scale(0.5F, 0.5F, 0.5F);
-      this.mc
-         .fontRendererObj
-         .drawStringWithShadow(
-            "Selected " + EnumChatFormatting.WHITE + list.size() + EnumChatFormatting.RESET + " account" + (list.size() == 1 ? "" : "s"),
-            9.0F,
-            52.0F,
-            new Color(135, 135, 135).getRGB()
-         );
-      GlStateManager.scale(2.0F, 2.0F, 2.0F);
+      String text = "Selected " + EnumChatFormatting.WHITE + this.multiSelectionAccounts.size() + EnumChatFormatting.RESET
+         + " account" + (this.multiSelectionAccounts.size() == 1 ? "" : "s") + EnumChatFormatting.DARK_GRAY + "  (Esc clears)";
+      this.drawSmallStringWithShadow(text, 4.0F, 26.0F, ColorUtils.TEXT_SECONDARY);
    }
 
    private boolean hasMultiSelection() {
       return !this.multiSelectionAccounts.isEmpty();
+   }
+
+   private void clearMultiSelection() {
+      this.multiSelectionAccounts.clear();
    }
 
    public void addToMultiSelection(AbstractAccount AbstractAccount) {
@@ -286,34 +382,35 @@ public final class AltManagerScreen extends GuiScreen {
       }
    }
 
-   public void drawScreen(int i, int j, float f) {
+   public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       super.drawDefaultBackground();
       this.rowStatusTooltip = null;
-      this.accountList.drawScreen(i, j, f);
+      this.accountList.drawScreen(mouseX, mouseY, partialTicks);
       this.drawAccountManagerHeader("Pug Alt Manager", this.width);
       this.statusRenderer.drawFooter(this.width / 2, this.height - 70, this.width - 16);
-      this.searchField.drawTextBox();
+      this.drawSearchField();
       AltManagerUtils.drawPasswordField(this.passwordField);
       if (this.hasMultiSelection()) {
          this.drawMultiSelection();
       }
 
       if (this.passwordField.getVisible()) {
-         AccountRepository AccountRepository = this.getSelectedRepository();
-         if (AccountRepository != null) {
-            this.drawCenteredString(
-               this.mc.fontRendererObj,
-               "Repository " + EnumChatFormatting.GRAY + AccountRepository.getName() + EnumChatFormatting.RESET + " is locked with a password",
-               this.width / 2,
-               this.passwordField.yPosition - 14,
-               ColorUtils.grayscale(230)
-            );
+         AccountRepository repository = this.getSelectedRepository();
+         if (repository != null) {
+            this.drawCenteredString(this.fontRendererObj, "This repository is protected with a password.", this.width / 2, this.passwordField.yPosition - 16, ColorUtils.TEXT_SECONDARY);
          }
       }
 
-      super.drawScreen(i, j, f);
+      super.drawScreen(mouseX, mouseY, partialTicks);
       if (this.rowStatusTooltip != null) {
-         this.drawHoveringText(this.fontRendererObj.listFormattedStringToWidth(this.rowStatusTooltip, Math.max(120, this.width / 2)), i, j);
+         this.drawHoveringText(this.fontRendererObj.listFormattedStringToWidth(this.rowStatusTooltip, Math.max(120, this.width / 2)), mouseX, mouseY);
+      }
+   }
+
+   private void drawSearchField() {
+      this.searchField.drawTextBox();
+      if (this.searchField.getVisible() && this.searchField.getText().isEmpty() && !this.searchField.isFocused()) {
+         this.fontRendererObj.drawStringWithShadow("Search...", this.searchField.xPosition + 4, this.searchField.yPosition + 6, ColorUtils.TEXT_MUTED);
       }
    }
 
@@ -326,12 +423,12 @@ public final class AltManagerScreen extends GuiScreen {
       this.setButtonEnabledStatus();
       this.passwordField.updateCursorCounter();
       this.searchField.updateCursorCounter();
-      AccountRepository AccountRepository = this.getSelectedRepository();
-      if (AccountRepository != null) {
-         AccountRepository.setLastAccessed(System.currentTimeMillis());
-         if (this.previousRepository != AccountRepository) {
-            this.accountList.scrollBy(-this.accountList.getAmountScrolled());
-            this.previousRepository = AccountRepository;
+      AccountRepository repository = this.getSelectedRepository();
+      if (repository != null) {
+         repository.setLastAccessed(System.currentTimeMillis());
+         if (this.previousRepository != repository) {
+            this.accountList.scrollToTop();
+            this.previousRepository = repository;
          }
       }
    }
@@ -341,49 +438,105 @@ public final class AltManagerScreen extends GuiScreen {
       this.accountList.handleMouseInput();
    }
 
-   protected void mouseClicked(int i, int j, int k) throws IOException {
-      this.accountList.mouseClicked(i, j, k);
-      this.passwordField.mouseClicked(i, j, k);
-      this.searchField.mouseClicked(i, j, k);
-      super.mouseClicked(i, j, k);
+   protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
+      this.accountList.mouseClicked(mouseX, mouseY, button);
+      this.passwordField.mouseClicked(mouseX, mouseY, button);
+      this.searchField.mouseClicked(mouseX, mouseY, button);
+      super.mouseClicked(mouseX, mouseY, button);
    }
 
-   protected void keyTyped(char c0, int i) throws IOException {
-      if (!this.passwordField.textboxKeyTyped(c0, i)) {
-         if (this.searchField.getVisible()) {
-            if (i == 1) {
-               if (!this.searchField.getText().isEmpty()) {
-                  this.searchField.setText("");
-                  this.storageManager.setSearchTerm("");
-                  this.invalidateAllViewingLists();
-                  this.accountList.scrollBy(-this.accountList.getAmountScrolled());
-                  return;
-               }
+   protected void mouseReleased(int mouseX, int mouseY, int state) {
+      super.mouseReleased(mouseX, mouseY, state);
+      this.accountList.mouseReleased(mouseX, mouseY, state);
+   }
 
-               if (this.searchField.isFocused()) {
-                  this.searchField.setFocused(false);
-                  return;
-               }
-            } else if (c0 >= '!' && c0 <= '~') {
-               this.searchField.setFocused(true);
-            }
+   protected void keyTyped(char typedChar, int keyCode) throws IOException {
+      if (this.passwordField.getVisible()) {
+         if (keyCode == Keyboard.KEY_RETURN && this.unlockButton.enabled) {
+            this.unlockSelectedRepository();
+            return;
          }
-
-         if (this.getSelectedRepository() != null && this.searchField.textboxKeyTyped(c0, i)) {
-            this.getSelectedRepository().invalidateViewingAccountList();
-            this.multiSelectionAccounts.clear();
-            this.altManager.getStorageManager().setSearchTerm(this.searchField.getText());
-            this.accountList.scrollBy(-this.accountList.getAmountScrolled());
-         } else if (i == 1) {
-            if (!this.multiSelectionAccounts.isEmpty()) {
-               this.multiSelectionAccounts.clear();
-            } else {
-               this.back();
-            }
-         } else {
-            super.keyTyped(c0, i);
+         if (this.passwordField.textboxKeyTyped(typedChar, keyCode)) {
+            return;
          }
+         if (keyCode == Keyboard.KEY_ESCAPE) {
+            this.back();
+            return;
+         }
+         super.keyTyped(typedChar, keyCode);
+         return;
       }
+
+      if (keyCode == Keyboard.KEY_ESCAPE) {
+         if (!this.searchField.getText().isEmpty()) {
+            this.setSearchTerm("");
+         } else if (this.searchField.isFocused()) {
+            this.searchField.setFocused(false);
+         } else if (this.hasMultiSelection()) {
+            this.clearMultiSelection();
+         } else {
+            this.back();
+         }
+         return;
+      }
+
+      AccountRepository repository = this.getSelectedRepository();
+      boolean unlocked = repository != null && repository.getEncryption().isDecrypted();
+      if (unlocked && this.handleListShortcut(keyCode, repository)) {
+         return;
+      }
+
+      if (this.searchField.getVisible() && !this.searchField.isFocused() && typedChar >= '!' && typedChar <= '~') {
+         this.searchField.setFocused(true);
+      }
+
+      if (repository != null && this.searchField.textboxKeyTyped(typedChar, keyCode)) {
+         this.setSearchTerm(this.searchField.getText());
+      } else {
+         super.keyTyped(typedChar, keyCode);
+      }
+   }
+
+   /** Keyboard navigation: arrows move the highlight, Enter logs in, Delete removes, Ctrl+A selects everything shown. */
+   private boolean handleListShortcut(int keyCode, AccountRepository repository) {
+      List<AbstractAccount> view = repository.getViewingAccountList();
+      if (keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN) {
+         if (view.isEmpty()) {
+            return true;
+         }
+         int current = view.indexOf(repository.getSelectedAccount());
+         int next = keyCode == Keyboard.KEY_UP ? Math.max(0, current - 1) : Math.min(view.size() - 1, current + 1);
+         if (current == -1) {
+            next = keyCode == Keyboard.KEY_UP ? view.size() - 1 : 0;
+         }
+         this.clearMultiSelection();
+         repository.setSelectedAccount(view.get(next));
+         this.selectionAnchor = view.get(next);
+         this.accountList.ensureVisible(next);
+         return true;
+      }
+      if (keyCode == Keyboard.KEY_RETURN) {
+         this.loginSelectedAccount();
+         return true;
+      }
+      if (keyCode == Keyboard.KEY_DELETE && !this.searchField.isFocused()) {
+         this.confirmDeleteSelection();
+         return true;
+      }
+      if (keyCode == Keyboard.KEY_A && isCtrlKeyDown() && !this.searchField.isFocused()) {
+         this.clearMultiSelection();
+         this.multiSelectionAccounts.addAll(view);
+         return true;
+      }
+      return false;
+   }
+
+   private void setSearchTerm(String term) {
+      this.searchField.setText(term);
+      this.storageManager.setSearchTerm(term);
+      this.invalidateAllViewingLists();
+      this.clearMultiSelection();
+      this.accountList.scrollToTop();
    }
 
    public AccountRepository getSelectedRepository() {

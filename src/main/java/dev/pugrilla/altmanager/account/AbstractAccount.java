@@ -9,10 +9,10 @@ import dev.pugrilla.altmanager.gui.AccountDoubleClickAction;
 import dev.pugrilla.altmanager.gui.AltManagerScreen;
 import dev.pugrilla.altmanager.gui.PlayerHeadRenderer;
 import dev.pugrilla.altmanager.network.BanCheckNetworkManager;
+import dev.pugrilla.altmanager.network.HypixelBanHandler;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 import dev.pugrilla.altmanager.util.ColorUtils;
 
-import java.awt.Color;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -20,13 +20,15 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiListExtended.IGuiListEntry;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.network.NetHandlerLoginClient;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.network.EnumConnectionState;
@@ -34,9 +36,12 @@ import net.minecraft.network.handshake.client.C00Handshake;
 import net.minecraft.network.login.client.C00PacketLoginStart;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.Session;
+
 public abstract class AbstractAccount implements IGuiListEntry {
    protected static final String UNINITIALIZED_USERNAME = "UninitAcc";
    protected static final UUID NIL_UUID = UUID.fromString("00000000-0000-0000-0000-000000000000");
+   private static final int HEAD_SIZE = 32;
+   private static final int TEXT_LEFT = HEAD_SIZE + 5;
    private final AccountType accountType;
    private final Object loginLock = new Object();
    private volatile String username;
@@ -77,10 +82,19 @@ public abstract class AbstractAccount implements IGuiListEntry {
       return this.lastRefresh;
    }
 
+   /** Expiry of the cached access token in epoch milliseconds, or -1 when unknown. */
+   public final long getSessionExpiry() {
+      return SessionRefreshPolicy.getExpiry(this.accessToken);
+   }
+
+   public final boolean isRefreshable() {
+      return this.accountType != AccountType.SESSION;
+   }
+
    public final boolean shouldRefreshSessionAutomatically() {
       return this.repository != null && this.repository.getEncryption().isDecrypted()
          && this.repository.getAltManager().getStorageManager().isAutoRefreshSession()
-         && this.getAccountType() != AccountType.SESSION
+         && this.isRefreshable()
          && SessionRefreshPolicy.needsRefresh(this.accessToken, this.lastRefresh, System.currentTimeMillis());
    }
 
@@ -117,7 +131,7 @@ public abstract class AbstractAccount implements IGuiListEntry {
 
    public final LoginResult prepareSession(boolean autoRefresh, boolean forceRefresh) {
       synchronized (this.loginLock) {
-         boolean refreshable = this.getAccountType() != AccountType.SESSION;
+         boolean refreshable = this.isRefreshable();
          if (autoRefresh && refreshable && (forceRefresh
             || SessionRefreshPolicy.needsRefresh(this.accessToken, this.lastRefresh, System.currentTimeMillis()))) {
             return this.login();
@@ -230,89 +244,88 @@ public abstract class AbstractAccount implements IGuiListEntry {
    public void setSelected(int i, int j, int k) {
    }
 
-   public void drawEntry(int l1, int i, int j, int k, int l, int i2, int j2, boolean flag) {
+   public void drawEntry(int index, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered) {
       Minecraft minecraft = Minecraft.getMinecraft();
-      boolean flag1 = this.repository.getSelectedAccount() == this || this.repository.getAltManager().getMainScreen().getMultiSelectionAccounts().contains(this);
-      short short1 = 160;
-      if (!this.repository.getAltManager().getMainScreen().getMultiSelectionAccounts().isEmpty() && this.repository.getSelectedAccount() == this) {
-         short1 += 5;
-      }
-
-      if (flag1) {
-         short1 += 60;
-      }
-
-      if (flag) {
-         short1 += 30;
-      }
-
-      SessionController sessions = this.repository.getAltManager().getSessionController();
+      FontRenderer font = minecraft.fontRendererObj;
+      AltManager manager = this.repository.getAltManager();
+      AltManagerScreen screen = manager.getMainScreen();
+      SessionController sessions = manager.getSessionController();
+      List<AbstractAccount> multiSelection = screen.getMultiSelectionAccounts();
+      boolean checked = multiSelection.contains(this);
+      boolean highlighted = this.repository.getSelectedAccount() == this && multiSelection.isEmpty();
+      boolean selected = checked || highlighted;
       boolean active = sessions.isActive(this);
-      String s = (flag1 ? EnumChatFormatting.BOLD : "") + this.username;
-      if (this.isInDoubleClick()) {
-         short1 -= 20;
-      }
+      boolean busy = this.isInDoubleClick();
+      SessionController.Status sessionStatus = sessions.getStatus(this);
+      long now = System.currentTimeMillis();
 
       GlStateManager.enableBlend();
-      byte b0 = 1;
-      byte b1 = 45;
-      if (flag1) {
-         b1 += 28;
+      int panel = selected ? ColorUtils.rgba(70, 72, 78, 205) : hovered ? ColorUtils.rgba(52, 54, 60, 190) : ColorUtils.rgba(38, 40, 44, 160);
+      int left = x - 1;
+      int right = x + width - 3;
+      Gui.drawRect(left, y - 1, right, y + height + 1, panel);
+      if (selected) {
+         Gui.drawRect(left, y - 1, right, y, ColorUtils.rgba(255, 255, 255, 40));
+         Gui.drawRect(left, y + height, right, y + height + 1, ColorUtils.rgba(0, 0, 0, 90));
       }
-
-      if (flag) {
-         b1 += 10;
-      }
-
-      Gui.drawRect(i - b0, j - b0, i + k + b0, j + l + b0, new Color(b1, b1, b1 + 5, (int)(short1 / 1.5)).getRGB());
-      String s1 = this.accountType.getName();
-      int typeWidth = minecraft.fontRendererObj.getStringWidth(s1) / 2;
-      int badgeWidth = active ? minecraft.fontRendererObj.getStringWidth("ACTIVE") / 2 + 6 : 0;
-      int nameWidth = Math.max(0, k - 35 - typeWidth - badgeWidth - 12);
-      minecraft.fontRendererObj.drawStringWithShadow(minecraft.fontRendererObj.trimStringToWidth(s, nameWidth), i + 35, j + 2, ColorUtils.grayscale(short1));
       if (active) {
-         int badgeX = i + k - typeWidth - badgeWidth - 6;
-         Gui.drawRect(i - 2, j - 1, i, j + l + 1, 0xFF61C982);
-         Gui.drawRect(badgeX, j + 1, badgeX + badgeWidth, j + 9, 0xDC183D27);
-         this.repository.getAltManager().getMainScreen().drawSmallStringWithShadow("ACTIVE", badgeX + 3, j + 3, 0xFF9DF3B5);
-      }
-      this.repository
-         .getAltManager()
-         .getMainScreen()
-         .drawSmallStringWithShadow(s1, i + k - minecraft.fontRendererObj.getStringWidth(s1) / 2.0F - 1.0F, j + 2, ColorUtils.grayscaleWithAlpha((int)(short1 / 1.3F), short1));
-      long i1 = this.getBanExpiry();
-      long j1 = System.currentTimeMillis();
-      if (i1 != 0L) {
-         String s2 = i1 == -2L || (i1 > 0L && j1 < i1)
-            ? EnumChatFormatting.RED + (i1 == -2L ? "permanent" : AltManagerUtils.formatDuration(i1 - j1, false))
-            : EnumChatFormatting.GREEN + "unbanned";
-         this.repository
-            .getAltManager()
-            .getMainScreen()
-            .drawSmallStringWithShadow(
-               s2, i + k - minecraft.fontRendererObj.getStringWidth(s2) / 2.0F - 1.0F, j + l - 5, ColorUtils.grayscaleWithAlpha((int)(short1 / 1.3F), short1)
-            );
+         Gui.drawRect(left, y - 1, left + 2, y + height + 1, ColorUtils.ACCENT);
+      } else if (checked) {
+         Gui.drawRect(left, y - 1, left + 2, y + height + 1, 0xFF6FB7FF);
       }
 
-      SessionController.Status sessionStatus = sessions.getStatus(this);
-      String s4 = sessionStatus != null ? sessionStatus.getMessage()
-         : this.getLastUsed() == 0L ? "never used" : AltManagerUtils.formatRelativeTime(this.getLastUsed(), " ago");
-      if (flag && sessionStatus != null && sessionStatus.isError()) {
-         this.repository.getAltManager().getMainScreen().setRowStatusTooltip(s4);
+      int brightness = busy ? 150 : selected ? 255 : hovered ? 235 : 205;
+      int textX = x + TEXT_LEFT;
+
+      // Right column: type badge, optional ACTIVE badge, ban state.
+      int badgeRight = right - 4;
+      String typeLabel = this.accountType.getName().toUpperCase();
+      int typeBadgeWidth = this.drawBadge(screen, font, typeLabel, badgeRight, y + 2, ColorUtils.rgba(0, 0, 0, 90), ColorUtils.grayscaleWithAlpha(brightness - 40, 255));
+      badgeRight -= typeBadgeWidth + 3;
+      if (active) {
+         badgeRight -= this.drawBadge(screen, font, "ACTIVE", badgeRight, y + 2, 0xDC183D27, ColorUtils.SUCCESS) + 3;
       }
-      int secondaryColor = sessionStatus == null ? ColorUtils.grayscaleWithAlpha(short1, short1 - 30)
-         : sessionStatus.isError() ? 0xFFFF9991 : sessionStatus.isPending() ? 0xFFFFD482 : 0xFF9DF3B5;
-      this.repository.getAltManager().getMainScreen().drawSmallStringWithShadow(
-         minecraft.fontRendererObj.trimStringToWidth(s4, Math.max(0, (k - 38) * 2)), i + 35, j + 12, secondaryColor);
-      String s3 = this.getCreationTimeText();
-      this.repository
-         .getAltManager()
-         .getMainScreen()
-         .drawSmallStringWithShadow(s3, i + 35, j + l - 5, ColorUtils.grayscaleWithAlpha((int)(short1 / 1.5 - 10.0), short1 - 22));
-      long k1 = j1 - this.lastRenderTime;
-      if (k1 >= 50L) {
-         this.lastRenderTime = j1;
-         if (k1 >= 500L) {
+      long banExpiry = this.getBanExpiry();
+      if (banExpiry != HypixelBanHandler.UNKNOWN) {
+         String banText;
+         int banColor;
+         if (banExpiry == HypixelBanHandler.PERMANENT_BAN) {
+            banText = "Permanently banned";
+            banColor = ColorUtils.ERROR;
+         } else if (banExpiry > 0L && now < banExpiry) {
+            banText = "Banned " + AltManagerUtils.formatDurationShort(banExpiry - now);
+            banColor = ColorUtils.ERROR;
+         } else {
+            banText = "Unbanned";
+            banColor = ColorUtils.SUCCESS;
+         }
+         screen.drawSmallStringWithShadow(banText, right - 4 - font.getStringWidth(banText) / 2.0F, y + height - 6, ColorUtils.withAlpha(banColor, brightness));
+      }
+
+      // Left column: name, status / last use, creation.
+      int nameWidth = Math.max(0, badgeRight - textX - 4);
+      font.drawStringWithShadow(font.trimStringToWidth(this.username, nameWidth), textX, y + 3, ColorUtils.grayscale(brightness));
+      String secondary;
+      int secondaryColor;
+      if (sessionStatus != null) {
+         secondary = sessionStatus.getMessage();
+         secondaryColor = sessionStatus.isError() ? ColorUtils.ERROR : sessionStatus.isPending() ? ColorUtils.WARNING : ColorUtils.SUCCESS;
+         if (hovered && sessionStatus.isError()) {
+            screen.setRowStatusTooltip(secondary);
+         }
+      } else {
+         secondary = this.getLastUsed() == 0L ? "Never used" : "Used " + AltManagerUtils.formatRelativeTime(this.getLastUsed(), " ago");
+         secondaryColor = ColorUtils.grayscale(brightness - 60);
+      }
+      int secondaryWidth = Math.max(0, right - 4 - textX);
+      font.drawStringWithShadow(font.trimStringToWidth(secondary, secondaryWidth), textX, y + 14, secondaryColor);
+      String creation = "Added " + this.getCreationTimeText();
+      screen.drawSmallStringWithShadow(creation, textX, y + height - 6, ColorUtils.grayscale(brightness - 90));
+
+      long sinceLastRender = now - this.lastRenderTime;
+      if (sinceLastRender >= 50L) {
+         this.lastRenderTime = now;
+         if (sinceLastRender >= 500L) {
             this.consecutiveRenders = 0;
          } else {
             this.consecutiveRenders++;
@@ -325,8 +338,19 @@ public abstract class AbstractAccount implements IGuiListEntry {
 
       if (this.playerHead != null) {
          this.playerHead.ensureSkinDownloaded();
-         this.playerHead.drawHead(i, j);
+         this.playerHead.drawHead(x, y, HEAD_SIZE);
+      } else {
+         PlayerHeadRenderer.drawFace(null, this.uuid, x, y, HEAD_SIZE);
       }
+   }
+
+   /** Draws a small right-aligned pill and returns its width. */
+   private int drawBadge(AltManagerScreen screen, FontRenderer font, String text, int rightEdge, int y, int background, int color) {
+      int textWidth = font.getStringWidth(text) / 2;
+      int badgeWidth = textWidth + 6;
+      Gui.drawRect(rightEdge - badgeWidth, y, rightEdge, y + 8, background);
+      screen.drawSmallStringWithShadow(text, rightEdge - badgeWidth + 3, y + 2, color);
+      return badgeWidth;
    }
 
    private String getCreationTimeText() {
@@ -342,67 +366,76 @@ public abstract class AbstractAccount implements IGuiListEntry {
       return this.playerHead;
    }
 
-   public boolean mousePressed(int i1, int j1, int k1, int l1, int i2, int j2) {
-      if (AltManagerScreen.isCtrlKeyDown()) {
-         AltManagerScreen AltManagerScreen = this.repository.getAltManager().getMainScreen();
-         if (this.repository.getSelectedAccount() != null && !AltManagerScreen.getMultiSelectionAccounts().contains(this.repository.getSelectedAccount())) {
-            AltManagerScreen.getMultiSelectionAccounts().add(this.repository.getSelectedAccount());
+   public boolean mousePressed(int index, int mouseX, int mouseY, int button, int relativeX, int relativeY) {
+      AltManagerScreen screen = this.repository.getAltManager().getMainScreen();
+      List<AbstractAccount> multiSelection = screen.getMultiSelectionAccounts();
+      boolean shift = GuiScreen.isShiftKeyDown();
+      boolean ctrl = GuiScreen.isCtrlKeyDown();
+      if (shift || ctrl) {
+         List<AbstractAccount> view = this.repository.getViewingAccountList();
+         AbstractAccount anchor = screen.getSelectionAnchor();
+         if (anchor == null || !view.contains(anchor)) {
+            anchor = this.repository.getSelectedAccount();
          }
-
-         if (AltManagerScreen.isShiftKeyDown() && !AltManagerScreen.getMultiSelectionAccounts().isEmpty()) {
-            int i = this.repository.getViewingAccountList().indexOf(this);
-            int j = this.repository.getViewingAccountList().indexOf(AltManagerScreen.getMultiSelectionAccounts().get(AltManagerScreen.getMultiSelectionAccounts().size() - 1));
-            if (i != -1 && j != -1) {
-               if (i > j) {
-                  int k = j;
-                  j = i;
-                  i = k;
-               }
-
-               AltManagerScreen.getMultiSelectionAccounts().clear();
-
-               for (int l = i; l < j; l++) {
-                  AltManagerScreen.addToMultiSelection(this.repository.getViewingAccountList().get(l));
-               }
+         if (shift && anchor != null && view.contains(anchor)) {
+            int from = view.indexOf(anchor);
+            int to = view.indexOf(this);
+            if (!ctrl) {
+               multiSelection.clear();
             }
-         }
-
-         AltManagerScreen.addToMultiSelection(this);
-         AltManagerScreen.getMultiSelectionAccounts().sort(
-            Comparator.comparingInt(account -> this.repository.getAccountList().indexOf(account))
-         );
-      } else {
-         this.repository.getAltManager().getMainScreen().getMultiSelectionAccounts().clear();
-         this.repository.setSelectedAccount(this);
-         if (!this.isInDoubleClick() && System.currentTimeMillis() - this.lastClickTime < 350L) {
-            AccountDoubleClickAction AccountDoubleClickAction = this.repository.getAltManager().getStorageManager().getAccountDoubleClickAction();
-            if (AccountDoubleClickAction.isAsync()) {
-               this.doubleClickActionRunning = true;
-               AccountRepository owner = this.repository;
-               try {
-                  owner.getAltManager().getThreadPool().execute(() -> {
-                     try {
-                        AccountDoubleClickAction.getAction().accept(this);
-                     } catch (Throwable failure) {
-                        owner.getAltManager().getLogger().warn("Account action failed ({})", failure.getClass().getSimpleName());
-                        Minecraft.getMinecraft().addScheduledTask(() -> owner.getAltManager().getMainScreen().setStatus("Account action failed. Please try again."));
-                     } finally {
-                        this.doubleClickActionRunning = false;
-                     }
-                  });
-               } catch (RuntimeException failure) {
-                  this.doubleClickActionRunning = false;
-                  owner.getAltManager().getMainScreen().setStatus("Could not start account action. Please try again.");
-               }
+            for (int i = Math.min(from, to); i <= Math.max(from, to); i++) {
+               screen.addToMultiSelection(view.get(i));
+            }
+         } else {
+            if (multiSelection.isEmpty() && anchor != null && anchor != this && view.contains(anchor)) {
+               multiSelection.add(anchor);
+            }
+            if (multiSelection.contains(this)) {
+               multiSelection.remove(this);
             } else {
-               AccountDoubleClickAction.getAction().accept(this);
+               multiSelection.add(this);
             }
+            screen.setSelectionAnchor(this);
          }
-
-         this.lastClickTime = System.currentTimeMillis();
+         this.lastClickTime = 0L;
+         return true;
       }
 
+      multiSelection.clear();
+      this.repository.setSelectedAccount(this);
+      screen.setSelectionAnchor(this);
+      if (!this.isInDoubleClick() && System.currentTimeMillis() - this.lastClickTime < 350L) {
+         this.lastClickTime = 0L;
+         this.runDoubleClickAction();
+      } else {
+         this.lastClickTime = System.currentTimeMillis();
+      }
       return true;
+   }
+
+   private void runDoubleClickAction() {
+      AccountDoubleClickAction action = this.repository.getAltManager().getStorageManager().getAccountDoubleClickAction();
+      if (!action.isAsync()) {
+         action.getAction().accept(this);
+         return;
+      }
+      this.doubleClickActionRunning = true;
+      AccountRepository owner = this.repository;
+      try {
+         owner.getAltManager().getThreadPool().execute(() -> {
+            try {
+               action.getAction().accept(this);
+            } catch (Throwable failure) {
+               owner.getAltManager().getLogger().warn("Account action failed ({})", failure.getClass().getSimpleName());
+               Minecraft.getMinecraft().addScheduledTask(() -> owner.getAltManager().getMainScreen().setStatus("Account action failed. Please try again."));
+            } finally {
+               this.doubleClickActionRunning = false;
+            }
+         });
+      } catch (RuntimeException failure) {
+         this.doubleClickActionRunning = false;
+         owner.getAltManager().getMainScreen().setStatus("Could not start account action. Please try again.");
+      }
    }
 
    public void mouseReleased(int i, int j, int k, int l, int i1, int j1) {
@@ -420,6 +453,18 @@ public abstract class AbstractAccount implements IGuiListEntry {
          + ", repository="
          + (this.repository == null ? null : this.repository.getName())
          + '}';
+   }
+
+   public final boolean hasPendingEncryptedData() {
+      return this.pendingEncryptedData != null;
+   }
+
+   /** Captures the encrypted form of this account so the repository can forget its key. */
+   final synchronized void prepareForLock() throws IOException {
+      if (this.pendingEncryptedData == null) {
+         this.pendingEncryptedData = this.serializeDataToBytes(true);
+         this.pendingDataContainsAccessToken = true;
+      }
    }
 
    public final void decryptIfWaitingPassword() throws IOException {
@@ -479,7 +524,7 @@ public abstract class AbstractAccount implements IGuiListEntry {
          ByteArrayOutputStream bytearrayoutputstream = new ByteArrayOutputStream();
          DataOutputStream output = new DataOutputStream(bytearrayoutputstream);
          if (includeAccessToken) {
-            output.writeUTF(this.accessToken);
+            output.writeUTF(this.accessToken == null ? "" : this.accessToken);
          }
 
          this.serialize(output);
@@ -513,13 +558,13 @@ public abstract class AbstractAccount implements IGuiListEntry {
          Minecraft.getMinecraft().addScheduledTask(() -> altmanager.getMainScreen().setStatus(prepared.getResponseType().getDescription()));
          return;
       }
-      String s = "mc.hypixel.net.";
 
       InetAddress inetaddress;
       try {
          inetaddress = InetAddress.getByName("mc.hypixel.net.");
       } catch (UnknownHostException unknownhostexception) {
          altmanager.getLogger().warn("Failed to resolve Hypixel address");
+         Minecraft.getMinecraft().addScheduledTask(() -> altmanager.getMainScreen().setStatus("Could not resolve mc.hypixel.net for the ban check."));
          return;
       }
 

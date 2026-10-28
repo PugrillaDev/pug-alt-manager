@@ -6,14 +6,17 @@ This project reconstructs the behavior and storage format of Mic's Alt Manager 1
 
 ## Features
 
-- Session, credentials, cookie, and Microsoft browser account flows
-- Multiple local account repositories with optional encryption
+- Session, credentials, cookie, and Microsoft browser account flows, including pasting a bare access token or refresh token
+- Multiple local account repositories with optional encryption; set, change, or remove a password and re-lock at any time
 - Repository import and export
-- Account search, sorting, and multi-selection
-- Expiry-aware session refresh, validation, and persistence
-- Shared player-head caching across repositories and restarts
-- Skin upload, skin stealing, and random-skin support
-- Hypixel ban-status checks
+- Account search, sorting, keyboard navigation, and multi-selection with confirmation before deleting
+- Expiry-aware session refresh, validation, and persistence; session expiry shown per account
+- Shared player-head, skin, and cape caching across repositories and restarts
+- Flat skin preview, Mojang and OptiFine cape preview, and a direct link into OptiFine's cape editor
+- Skin upload, skin copying, and random-skin support
+- Hypixel ban-status checks and automatic unban detection when a connection succeeds
+- Copy session, access token, share code, or UUID for temporary account sharing
+- Main-menu button showing the signed-in account's head
 - Native Windows file dialogs with a Swing fallback
 
 ## Requirements
@@ -34,8 +37,8 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-1.8'
 
 The production and source artifacts are generated in `build/libs/`:
 
-- `pug-alt-manager-1.2.3.jar`
-- `pug-alt-manager-1.2.3-sources.jar`
+- `pug-alt-manager-1.3.jar`
+- `pug-alt-manager-1.3-sources.jar`
 
 Convenience scripts are also available:
 
@@ -74,6 +77,7 @@ Convenience scripts are also available:
 
 ## Documentation
 
+- [Version 1.3 audit and behavior notes](docs/audit-1.3.md)
 - [Version 1.2 audit and behavior notes](docs/audit-1.2.md)
 - [Architecture](docs/architecture.md)
 - [Deobfuscation and verification](docs/deobfuscation.md)

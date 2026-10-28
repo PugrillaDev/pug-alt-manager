@@ -26,4 +26,11 @@ public class SessionRefreshPolicyTest {
       assertTrue(SessionRefreshPolicy.needsRefresh("opaque", NOW + 1L, NOW));
       assertFalse(SessionRefreshPolicy.needsRefresh("opaque", NOW - 1000L, NOW));
    }
+
+   @Test public void expiryIsReadFromJwtTokensOnly() {
+      assertEquals(NOW, SessionRefreshPolicy.getExpiry(token(NOW / 1000L)));
+      assertEquals(-1L, SessionRefreshPolicy.getExpiry("opaque"));
+      assertEquals(-1L, SessionRefreshPolicy.getExpiry(""));
+      assertEquals(-1L, SessionRefreshPolicy.getExpiry(null));
+   }
 }

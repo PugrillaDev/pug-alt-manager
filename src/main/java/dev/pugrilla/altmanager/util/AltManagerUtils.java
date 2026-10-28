@@ -65,15 +65,15 @@ public final class AltManagerUtils {
       }
 
       long l = k / 1000L;
-      if (l > 60L) {
+      if (l >= 60L) {
          long i1 = l / 60L;
-         if (i1 > 60L) {
+         if (i1 >= 60L) {
             long j1 = i1 / 60L;
-            if (j1 > 24L) {
+            if (j1 >= 24L) {
                long k1 = j1 / 24L;
-               if (k1 > 30L) {
+               if (k1 >= 30L) {
                   long j2 = k1 / 30L;
-                  if (j2 > 12L) {
+                  if (j2 >= 12L) {
                      long i2 = j2 / 12L;
                      return i2 + " year" + (i2 == 1L ? "" : "s") + s;
                   } else {
@@ -219,6 +219,26 @@ public final class AltManagerUtils {
       }
 
       return s1;
+   }
+   /** Formats a duration compactly for status labels, e.g. "2d 3h", "45m", "30s". */
+   public static String formatDurationShort(long millis) {
+      if (millis <= 0L) {
+         return "0s";
+      }
+      long days = millis / 86400000L;
+      long hours = millis % 86400000L / 3600000L;
+      long minutes = millis % 3600000L / 60000L;
+      long seconds = millis % 60000L / 1000L;
+      if (days > 0L) {
+         return days + "d " + hours + "h";
+      }
+      if (hours > 0L) {
+         return hours + "h " + minutes + "m";
+      }
+      if (minutes > 0L) {
+         return minutes + "m";
+      }
+      return seconds + "s";
    }
    public static String dumpGuiButtons(List<GuiButton> list) {
       StringBuilder stringbuilder = new StringBuilder();

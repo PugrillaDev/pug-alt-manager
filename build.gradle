@@ -56,3 +56,15 @@ test {
     environment 'APPDATA', isolatedAppData
     systemProperty 'pugaltmanager.testAppData', isolatedAppData
 }
+
+// Drive every screen in an isolated dev client: gradlew runClient -PsmokeTest
+afterEvaluate {
+    tasks.matching { it.name == 'runClient' }.all { task ->
+        if (project.hasProperty('smokeTest')) {
+            task.dependsOn 'testClasses'
+            task.classpath += sourceSets.test.output
+            task.environment 'APPDATA', file("$buildDir/smoke-appdata").absolutePath
+            task.systemProperty 'pugaltmanager.smoke', 'true'
+        }
+    }
+}

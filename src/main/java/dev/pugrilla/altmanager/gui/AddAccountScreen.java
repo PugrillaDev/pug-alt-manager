@@ -10,12 +10,14 @@ import dev.pugrilla.altmanager.account.LoginResponseType;
 import dev.pugrilla.altmanager.account.LoginResult;
 import dev.pugrilla.altmanager.account.SessionAccount;
 import dev.pugrilla.altmanager.AltManager;
-import dev.pugrilla.altmanager.auth.Cookie;
 import dev.pugrilla.altmanager.auth.MinecraftServicesApi;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 import dev.pugrilla.altmanager.util.AsyncTaskLock;
+import dev.pugrilla.altmanager.util.ColorUtils;
 import dev.pugrilla.altmanager.util.IOUtils;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -36,6 +38,8 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.util.EnumChatFormatting;
+import org.lwjgl.input.Keyboard;
+
 public final class AddAccountScreen extends GuiScreen {
    private final AltManager altManager;
    private final GuiScreen previousScreen;
@@ -57,12 +61,13 @@ public final class AddAccountScreen extends GuiScreen {
    private AccountType displayedAccountType;
    private boolean cookieFileValid;
    private String resolvedUuid = "";
+   private String resolvedToken = "";
 
    public AddAccountScreen(AltManager altmanager, GuiScreen guiscreen, AccountRepository AccountRepository) {
       this.altManager = altmanager;
       this.previousScreen = guiscreen;
       this.repository = Objects.requireNonNull(AccountRepository, "adding account to null repository");
-      this.taskLock = new AsyncTaskLock(altmanager, throwable -> this.statusRenderer.setStatus("An error occurred, please check console", 2000));
+      this.taskLock = new AsyncTaskLock(altmanager, throwable -> this.statusRenderer.setStatus("Something went wrong. Check the log for details.", 5000));
    }
 
    public void initGui() {
@@ -73,126 +78,162 @@ public final class AddAccountScreen extends GuiScreen {
 
    private void addControlButtons() {
       this.buttonList.clear();
-      this.buttonList.add(this.createButton = new GuiButton(0, this.width / 2 - 100, 0, "Create"));
+      this.buttonList.add(this.createButton = new GuiButton(0, this.width / 2 - 100, 0, "Add account"));
       this.buttonList.add(this.cancelButton = new GuiButton(1, this.width / 2 - 100, 0, "Cancel"));
       this.buttonList.add(this.pasteButton = new GuiButton(2, 0, 0, 40, 20, "Paste"));
       this.buttonList.add(this.browseButton = new GuiButton(2, 0, 0, 20, 20, "..."));
       this.buttonList.add(this.randomButton = new GuiButton(3, 0, 0, 50, 20, "Random"));
-      this.buttonList.add(this.copyLinkButton = new GuiButton(4, 0, 0, 98, 20, "Copy Link"));
-      this.buttonList.add(this.openLinkButton = new GuiButton(5, 0, 0, 98, 20, "Open Link"));
+      this.buttonList.add(this.copyLinkButton = new GuiButton(4, 0, 0, 98, 20, "Copy link"));
+      this.buttonList.add(this.openLinkButton = new GuiButton(5, 0, 0, 98, 20, "Open in browser"));
    }
 
    private void setTextFields() {
       if (this.primaryField == null) {
-         this.primaryField = new GuiTextField(0, this.fontRendererObj, 0, 68, 200, 20);
+         this.primaryField = new GuiTextField(0, this.fontRendererObj, 0, 64, 200, 20);
       }
 
       if (this.secondaryField == null) {
-         this.secondaryField = new GuiTextField(0, this.fontRendererObj, 0, this.primaryField.yPosition + 40, 200, 20);
+         this.secondaryField = new GuiTextField(0, this.fontRendererObj, 0, this.primaryField.yPosition + 36, 200, 20);
       }
 
       if (this.tokenField == null) {
-         this.tokenField = new GuiTextField(0, this.fontRendererObj, 0, this.secondaryField.yPosition + 40, 200, 20);
+         this.tokenField = new GuiTextField(0, this.fontRendererObj, 0, this.secondaryField.yPosition + 36, 200, 20);
       }
 
       this.textFields = Arrays.asList(this.primaryField, this.secondaryField, this.tokenField);
       this.primaryField.xPosition = this.secondaryField.xPosition = this.tokenField.xPosition = this.width / 2 - 100;
-      this.browseButton.xPosition = this.randomButton.xPosition = this.pasteButton.xPosition = this.primaryField.xPosition
-         + this.primaryField.width
-         + 6;
+      this.browseButton.xPosition = this.randomButton.xPosition = this.pasteButton.xPosition = this.primaryField.xPosition + this.primaryField.width + 6;
       this.browseButton.yPosition = this.pasteButton.yPosition = this.primaryField.yPosition;
       this.randomButton.yPosition = this.secondaryField.yPosition;
       this.copyLinkButton.yPosition = this.openLinkButton.yPosition = this.secondaryField.yPosition + 24;
       this.copyLinkButton.xPosition = this.createButton.xPosition;
-      this.openLinkButton.xPosition = this.copyLinkButton.xPosition + 100;
+      this.openLinkButton.xPosition = this.copyLinkButton.xPosition + 102;
       this.setButtonsAndVisibility();
    }
 
    protected void actionPerformed(GuiButton guibutton) throws IOException {
-      if (guibutton.id == 0) {
-         if (this.taskLock.isLocked()) {
-            return;
-         }
-
-         if (this.getAccountType() == AccountType.COOKIE) {
-            List<CookieAccount> list = this.parseCookieFile();
-            if (list != null) {
-               AtomicInteger atomicinteger = new AtomicInteger();
-
-               for (CookieAccount account : list) {
-                  this.taskLock.execute(() -> {
-                     LoginResult result = account.login();
-                     this.mc.addScheduledTask(() -> this.login(account, result, atomicinteger.incrementAndGet() == list.size()));
-                  });
-               }
-            }
-         } else {
-            AbstractAccount account = Objects.requireNonNull(this.createAccountInstance());
-            if (account instanceof SessionAccount) {
-               this.login(account, account.login(), true);
-            } else {
-               this.taskLock.execute(() -> {
-                  LoginResult result = account.login();
-                  this.mc.addScheduledTask(() -> this.login(account, result, true));
-               });
-            }
-         }
-
-         this.setButtonsAndVisibility();
-      } else if (guibutton.id == 1) {
+      if (guibutton == this.createButton) {
+         this.submit();
+      } else if (guibutton == this.cancelButton) {
          this.back();
       } else if (guibutton == this.browseButton) {
-         this.altManager.getThreadPool().execute(() -> {
-            List<File> files = this.getCookieFiles();
-            File initial = files.isEmpty() ? new File("") : files.get(0);
-            WindowsFileChooser chooser = new WindowsFileChooser(initial.isDirectory() ? initial.getAbsolutePath() : initial.getParent());
-            chooser.setMultiSelectionEnabled(true);
-            chooser.setTitle("Select Cookie(s)");
-            chooser.setMaxNumberOfFiles(32);
-            chooser.showOpenDialog(null);
-            File[] selectedFiles = chooser.getSelectedFiles();
-            if (selectedFiles.length != 0) {
-               String paths = Arrays.stream(selectedFiles).map(File::getAbsolutePath).collect(Collectors.joining("|"));
-               this.mc.addScheduledTask(() -> {
-                  this.primaryField.setText(paths);
-                  this.setCookieFileValid();
-               });
-            }
-         });
+         this.browseCookieFiles();
       } else if (guibutton == this.randomButton) {
          this.secondaryField.setText(UUID.randomUUID().toString().replace("-", ""));
       } else if (guibutton == this.pasteButton) {
-         String s = AltManagerUtils.getClipboardText();
-         if (s != null) {
-            if (this.getAccountType() == AccountType.SESSION) {
-               String[] astring = this.decodeSessionAccount(s);
-               if (astring != null) {
-                  this.primaryField.setText(astring[0]);
-                  this.secondaryField.setText(astring[1]);
-                  this.tokenField.setText(astring[2]);
-               }
-            } else {
-               String[] astring1 = AltManagerUtils.parseCredentialsLine(s);
-               if (astring1 != null) {
-                  this.primaryField.setText(astring1[0]);
-                  this.secondaryField.setText(astring1[1]);
-               }
-            }
-         }
+         this.paste();
       } else if (guibutton == this.copyLinkButton || guibutton == this.openLinkButton) {
-         String s1 = this.retrieveBrowserLoginLink();
-         if (guibutton == this.openLinkButton) {
-            BrowserAccount.openUrl(s1);
+         String link = this.retrieveBrowserLoginLink();
+         if (link == null) {
+            this.statusRenderer.setStatus("The sign-in link is not ready yet.", 2000);
+         } else if (guibutton == this.openLinkButton) {
+            if (!BrowserAccount.openUrl(link)) {
+               AltManagerUtils.setClipboardText(link);
+               this.statusRenderer.setStatus("Could not open a browser. The link was copied instead.", 4000);
+            }
          } else {
-            AltManagerUtils.setClipboardText(s1);
+            AltManagerUtils.setClipboardText(link);
+            this.statusRenderer.setStatus(EnumChatFormatting.GREEN + "Sign-in link copied. Open it in any browser.", 3000);
          }
       }
+   }
+
+   private void submit() {
+      if (this.taskLock.isLocked() || !this.createButton.enabled) {
+         return;
+      }
+
+      if (this.getAccountType() == AccountType.COOKIE) {
+         List<CookieAccount> list = this.parseCookieFile();
+         if (list != null) {
+            AtomicInteger finished = new AtomicInteger();
+            this.statusRenderer.setStatus(EnumChatFormatting.YELLOW + "Signing in " + list.size() + " cookie account" + (list.size() == 1 ? "" : "s") + "...", 60000);
+            for (CookieAccount account : list) {
+               this.taskLock.execute(() -> {
+                  LoginResult result = account.login();
+                  this.mc.addScheduledTask(() -> this.login(account, result, finished.incrementAndGet() == list.size()));
+               });
+            }
+         }
+      } else {
+         AbstractAccount account = Objects.requireNonNull(this.createAccountInstance());
+         if (account instanceof SessionAccount) {
+            this.login(account, account.login(), true);
+         } else {
+            this.statusRenderer.setStatus(EnumChatFormatting.YELLOW + "Signing in...", 60000);
+            this.taskLock.execute(() -> {
+               LoginResult result = account.login();
+               this.mc.addScheduledTask(() -> this.login(account, result, true));
+            });
+         }
+      }
+
+      this.setButtonsAndVisibility();
+   }
+
+   private void paste() {
+      String clipboard = AltManagerUtils.getClipboardText();
+      if (clipboard == null || clipboard.trim().isEmpty()) {
+         this.statusRenderer.setStatus("The clipboard is empty.", 2000);
+         return;
+      }
+      String text = clipboard.trim();
+      switch (this.getAccountType()) {
+         case SESSION:
+            String[] session = this.decodeSessionAccount(text);
+            if (session != null) {
+               this.primaryField.setText(session[0]);
+               this.secondaryField.setText(session[1]);
+               this.tokenField.setText(session[2]);
+            } else if (looksLikeAccessToken(text)) {
+               this.tokenField.setText(text);
+               this.resolveProfileFromToken(text);
+            } else {
+               this.statusRenderer.setStatus("Paste name:uuid:token, a share code, or an access token.", 4000);
+            }
+            break;
+         case CREDENTIALS:
+            String[] credentials = AltManagerUtils.parseCredentialsLine(text);
+            if (credentials != null) {
+               this.primaryField.setText(credentials[0]);
+               this.secondaryField.setText(credentials[1]);
+            } else {
+               this.statusRenderer.setStatus("Paste email:password or email|password.", 4000);
+            }
+            break;
+         case BROWSER:
+            this.secondaryField.setText(text);
+            break;
+         default:
+            break;
+      }
+      this.setButtonsAndVisibility();
+   }
+
+   private void browseCookieFiles() {
+      this.altManager.getThreadPool().execute(() -> {
+         List<File> files = this.getCookieFiles();
+         File initial = files.isEmpty() ? new File("") : files.get(0);
+         WindowsFileChooser chooser = new WindowsFileChooser(initial.isDirectory() ? initial.getAbsolutePath() : initial.getParent());
+         chooser.setMultiSelectionEnabled(true);
+         chooser.setTitle("Select Cookie File(s)");
+         chooser.setMaxNumberOfFiles(32);
+         chooser.showOpenDialog(null);
+         File[] selectedFiles = chooser.getSelectedFiles();
+         if (selectedFiles.length != 0) {
+            String paths = Arrays.stream(selectedFiles).map(File::getAbsolutePath).collect(Collectors.joining("|"));
+            this.mc.addScheduledTask(() -> {
+               this.primaryField.setText(paths);
+               this.setCookieFileValid();
+            });
+         }
+      });
    }
 
    private String[] decodeSessionAccount(String s) {
       try {
          String[] astring = s.split(":", 3);
-         if (astring.length == 3) {
+         if (astring.length == 3 && AltManagerUtils.isUuid(astring[1])) {
             return astring;
          }
 
@@ -203,31 +244,85 @@ public final class AddAccountScreen extends GuiScreen {
       }
    }
 
-   private void login(AbstractAccount AbstractAccount, LoginResult LoginResult, boolean flag) {
-      if (LoginResult.isSuccessfulLogin()) {
-         this.repository.addAccount(AbstractAccount);
+   private static boolean looksLikeAccessToken(String text) {
+      return text.length() > 64 && text.split("\\.").length == 3 && !text.contains(" ");
+   }
+
+   /** Fills name and UUID from Minecraft Services for a bare access token pasted into the token field. */
+   private void resolveProfileFromToken(String token) {
+      if (this.resolvedToken.equals(token)) {
+         return;
+      }
+      this.resolvedToken = token;
+      this.statusRenderer.setStatus(EnumChatFormatting.YELLOW + "Looking up the profile for this token...", 10000);
+      this.altManager.getThreadPool().execute(() -> {
+         String name = null;
+         String uuid = null;
+         String failure = null;
+         try {
+            MinecraftServicesApi.Response response = MinecraftServicesApi.request("GET", "https://api.minecraftservices.com/minecraft/profile", token, null, null);
+            if (response.status == 200) {
+               JsonObject profile = new JsonParser().parse(response.body).getAsJsonObject();
+               name = profile.get("name").getAsString();
+               uuid = profile.get("id").getAsString();
+            } else if (response.status == 401 || response.status == 403) {
+               failure = "This access token is invalid or expired.";
+            } else if (response.status == 404) {
+               failure = "This token belongs to an account without a Minecraft profile.";
+            } else {
+               failure = "Profile lookup failed with HTTP " + response.status + ".";
+            }
+         } catch (IOException | RuntimeException exception) {
+            failure = "Could not reach Minecraft Services.";
+         }
+         String resolvedName = name;
+         String resolvedId = uuid;
+         String message = failure;
+         this.mc.addScheduledTask(() -> {
+            if (this.getAccountType() != AccountType.SESSION || !this.tokenField.getText().equals(token)) {
+               return;
+            }
+            if (message != null) {
+               this.statusRenderer.setStatus(message, 5000);
+            } else {
+               this.primaryField.setText(resolvedName);
+               this.secondaryField.setText(resolvedId);
+               this.resolvedUuid = resolvedName;
+               this.statusRenderer.setStatus(EnumChatFormatting.GREEN + "Token belongs to " + resolvedName + ".", 4000);
+            }
+            this.setButtonsAndVisibility();
+         });
+      });
+   }
+
+   private void login(AbstractAccount account, LoginResult result, boolean last) {
+      if (result.isSuccessfulLogin()) {
+         if (account.getRepository() == null) {
+            this.repository.addAccount(account);
+         }
          this.altManager.getStorageManager().setAutoSaveRequired();
-         if (flag) {
+         this.altManager.getMainScreen().setStatus(EnumChatFormatting.GREEN + "Added " + account.getUsername() + " to " + this.repository.getName() + ".");
+         if (last) {
             this.back();
          }
       } else {
-         if (LoginResult.getResponseType() == LoginResponseType.NO_MINECRAFT_PROFILE) {
-            this.mc.displayGuiScreen(new CreateProfileScreen(this.previousScreen, this.altManager, AbstractAccount, this.repository));
+         if (result.getResponseType() == LoginResponseType.NO_MINECRAFT_PROFILE) {
+            this.mc.displayGuiScreen(new CreateProfileScreen(this.previousScreen, this.altManager, account, this.repository));
             return;
          }
 
-         this.statusRenderer.setStatus(LoginResult.getResponseType().getDescription(), 1500);
+         this.statusRenderer.setStatus(result.getResponseType().getDescription(), 6000);
       }
    }
 
    private AbstractAccount createAccountInstance() {
       switch (this.getAccountType()) {
          case SESSION:
-            return new SessionAccount(this.primaryField.getText(), AltManagerUtils.parseUuid(this.secondaryField.getText()), this.tokenField.getText());
+            return new SessionAccount(this.primaryField.getText().trim(), AltManagerUtils.parseUuid(this.secondaryField.getText().trim()), this.tokenField.getText().trim());
          case CREDENTIALS:
-            return new CredentialsAccount(this.primaryField.getText(), this.secondaryField.getText());
+            return new CredentialsAccount(this.primaryField.getText().trim(), this.secondaryField.getText());
          case BROWSER:
-            return new BrowserAccount(this.secondaryField.getText());
+            return new BrowserAccount(this.secondaryField.getText().trim());
          default:
             throw new IllegalStateException();
       }
@@ -272,7 +367,7 @@ public final class AddAccountScreen extends GuiScreen {
 
       arraylist.removeIf(CookieAccount::isEmpty);
       if (arraylist.isEmpty()) {
-         this.statusRenderer.setStatus("Failed to read cookie file" + (list.size() > 1 ? "s" : ""), 1500);
+         this.statusRenderer.setStatus("No live.com cookies were found in the selected file" + (list.size() > 1 ? "s" : "") + ".", 5000);
          return null;
       } else {
          return arraylist;
@@ -284,27 +379,66 @@ public final class AddAccountScreen extends GuiScreen {
       BrowserAccount.stopOAuthServer();
    }
 
-   protected void keyTyped(char c0, int i) throws IOException {
-      boolean flag = this.primaryField.textboxKeyTyped(c0, i);
-      if (!flag && !this.secondaryField.textboxKeyTyped(c0, i) && !this.tokenField.textboxKeyTyped(c0, i)) {
-         if (i == 1 && this.cancelButton.enabled) {
+   protected void keyTyped(char typedChar, int keyCode) throws IOException {
+      if (keyCode == Keyboard.KEY_TAB) {
+         this.focusNextField();
+         return;
+      }
+      boolean primaryChanged = this.primaryField.textboxKeyTyped(typedChar, keyCode);
+      boolean secondaryChanged = !primaryChanged && this.secondaryField.textboxKeyTyped(typedChar, keyCode);
+      boolean tokenChanged = !primaryChanged && !secondaryChanged && this.tokenField.textboxKeyTyped(typedChar, keyCode);
+      if (!primaryChanged && !secondaryChanged && !tokenChanged) {
+         if (keyCode == Keyboard.KEY_ESCAPE && this.cancelButton.enabled) {
             this.back();
+            return;
+         }
+         if (keyCode == Keyboard.KEY_RETURN) {
+            this.setButtonsAndVisibility();
+            this.submit();
+            return;
          }
       } else {
-         if (flag && this.getAccountType() == AccountType.COOKIE) {
+         if (primaryChanged && this.getAccountType() == AccountType.COOKIE) {
             this.setCookieFileValid();
          }
 
-         if (flag && this.getAccountType() == AccountType.SESSION) {
+         if (primaryChanged && this.getAccountType() == AccountType.SESSION) {
             this.setPlayerUuid();
+         }
+
+         if (tokenChanged && this.getAccountType() == AccountType.SESSION && this.primaryField.getText().isEmpty()
+            && looksLikeAccessToken(this.tokenField.getText().trim())) {
+            this.resolveProfileFromToken(this.tokenField.getText().trim());
          }
       }
 
       this.setButtonsAndVisibility();
    }
 
+   private void focusNextField() {
+      List<GuiTextField> focusable = new ArrayList<>();
+      for (GuiTextField field : this.textFields) {
+         if (field.getVisible() && field != this.primaryField || field == this.primaryField && this.getAccountType() != AccountType.BROWSER) {
+            focusable.add(field);
+         }
+      }
+      if (focusable.isEmpty()) {
+         return;
+      }
+      int current = -1;
+      for (int i = 0; i < focusable.size(); i++) {
+         if (focusable.get(i).isFocused()) {
+            current = i;
+         }
+      }
+      int next = (current + 1) % focusable.size();
+      for (int i = 0; i < focusable.size(); i++) {
+         focusable.get(i).setFocused(i == next);
+      }
+   }
+
    private void setPlayerUuid() {
-      String s = this.primaryField.getText();
+      String s = this.primaryField.getText().trim();
       if (AltManagerUtils.MINECRAFT_USERNAME_PATTERN.matcher(s).matches()) {
          if (!this.resolvedUuid.equals(s)) {
             this.resolvedUuid = s;
@@ -318,7 +452,7 @@ public final class AddAccountScreen extends GuiScreen {
 
                final String resolved = uuid;
                this.mc.addScheduledTask(() -> {
-                  if (this.getAccountType() == AccountType.SESSION && this.primaryField.getText().equals(s)) {
+                  if (this.getAccountType() == AccountType.SESSION && this.primaryField.getText().trim().equals(s)) {
                      this.secondaryField.setText(resolved);
                      this.setButtonsAndVisibility();
                   }
@@ -334,53 +468,69 @@ public final class AddAccountScreen extends GuiScreen {
 
    private void addAccountTypeButtons() {
       this.accountTypeButtons.clear();
-      byte b0 = 7;
       AccountType[] accountTypes = AccountType.values();
-      int i = Arrays.stream(accountTypes).mapToInt(type -> this.fontRendererObj.getStringWidth(type.getName()) + 7).sum() - 7;
-      int j = 0;
+      int gap = 14;
+      int total = Arrays.stream(accountTypes).mapToInt(type -> this.fontRendererObj.getStringWidth(type.getName()) + gap).sum() - gap;
+      int offset = 0;
 
       for (AccountType accountType : accountTypes) {
          int k = this.fontRendererObj.getStringWidth(accountType.getName());
-         this.accountTypeButtons.add(new AccountTypeButton(this, (int)(this.width / 2.0F - i / 2.0F + j), 32, accountType));
-         j += k + 7;
+         this.accountTypeButtons.add(new AccountTypeButton(this, (int)(this.width / 2.0F - total / 2.0F + offset), 32, accountType));
+         offset += k + gap;
       }
    }
 
-   public void drawScreen(int i, int j, float f) {
+   private String getPrimaryLabel() {
+      switch (this.getAccountType()) {
+         case COOKIE:
+            return "Cookie file(s) " + EnumChatFormatting.DARK_GRAY + "(Netscape text, ZIP or folder)";
+         case BROWSER:
+            return "Microsoft sign-in link";
+         case CREDENTIALS:
+            return "Email";
+         default:
+            return "Username";
+      }
+   }
+
+   private String getSecondaryLabel() {
+      switch (this.getAccountType()) {
+         case BROWSER:
+            return "Refresh token " + EnumChatFormatting.DARK_GRAY + "(filled in after signing in, or paste one)";
+         case SESSION:
+            return (AltManagerUtils.isUuid(this.secondaryField.getText().trim()) ? "" : EnumChatFormatting.RED) + "UUID";
+         default:
+            return "Password";
+      }
+   }
+
+   private String getHint() {
+      switch (this.getAccountType()) {
+         case COOKIE:
+            return "Signs in with exported live.com browser cookies. Several files add several accounts.";
+         case BROWSER:
+            return "Open the link, sign in with Microsoft, and the account is added automatically.";
+         case CREDENTIALS:
+            return "Signs in with email and password. Accounts with 2FA need the Browser type.";
+         default:
+            return "Reuses an existing session. Paste name:uuid:token, a share code or an access token.";
+      }
+   }
+
+   public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       this.drawDefaultBackground();
-      this.drawCenteredString(
-         this.fontRendererObj, "Add account to repository " + EnumChatFormatting.GRAY + this.repository.getName(), this.width / 2, 17, 16777215
-      );
+      this.drawCenteredString(this.fontRendererObj, "Add account to " + EnumChatFormatting.GRAY + this.repository.getName(), this.width / 2, 9, ColorUtils.TEXT_PRIMARY);
+      this.drawCenteredString(this.fontRendererObj, this.getHint(), this.width / 2, 20, ColorUtils.TEXT_SECONDARY);
 
       for (AccountTypeButton AccountTypeButton : this.accountTypeButtons) {
-         AccountTypeButton.draw(i, j);
+         AccountTypeButton.draw(mouseX, mouseY);
       }
 
       this.statusRenderer.draw(this.width / 2, 44);
-      this.drawString(
-         this.fontRendererObj,
-         this.getAccountType() == AccountType.COOKIE
-            ? "Cookie File(s) (ZIP, folder, text)"
-            : (this.getAccountType() == AccountType.BROWSER ? "Link" : "Username"),
-         this.width / 2 - 100,
-         this.primaryField.yPosition - 12,
-         10526880
-      );
+      this.drawString(this.fontRendererObj, this.getPrimaryLabel(), this.width / 2 - 100, this.primaryField.yPosition - 11, ColorUtils.LABEL);
       this.primaryField.drawTextBox();
       if (this.secondaryField.getVisible()) {
-         this.drawString(
-            this.fontRendererObj,
-            this.getAccountType() == AccountType.BROWSER
-               ? "Refresh Token"
-               : (
-                  this.getAccountType() == AccountType.SESSION
-                     ? (!AltManagerUtils.isUuid(this.secondaryField.getText()) ? EnumChatFormatting.RED : "") + "UUID"
-                     : "Password"
-               ),
-            this.width / 2 - 100,
-            this.secondaryField.yPosition - 12,
-            10526880
-         );
+         this.drawString(this.fontRendererObj, this.getSecondaryLabel(), this.width / 2 - 100, this.secondaryField.yPosition - 11, ColorUtils.LABEL);
          if (this.getAccountType() == AccountType.CREDENTIALS || this.getAccountType() == AccountType.BROWSER) {
             AltManagerUtils.drawPasswordField(this.secondaryField);
          } else {
@@ -389,21 +539,20 @@ public final class AddAccountScreen extends GuiScreen {
       }
 
       if (this.tokenField.getVisible()) {
-         this.drawString(this.fontRendererObj, "Token", this.width / 2 - 100, this.tokenField.yPosition - 12, 10526880);
+         this.drawString(this.fontRendererObj, "Access token", this.width / 2 - 100, this.tokenField.yPosition - 11, ColorUtils.LABEL);
          AltManagerUtils.drawPasswordField(this.tokenField);
       }
 
-      super.drawScreen(i, j, f);
+      super.drawScreen(mouseX, mouseY, partialTicks);
    }
 
    public void updateScreen() {
       this.primaryField.updateCursorCounter();
       this.secondaryField.updateCursorCounter();
       this.tokenField.updateCursorCounter();
-      AccountType AccountType = this.getAccountType();
-      if (AccountType == AccountType.BROWSER) {
-         String s = this.retrieveBrowserLoginLink();
-         this.primaryField.setText(s == null ? "Loading..." : s);
+      if (this.getAccountType() == AccountType.BROWSER) {
+         String link = this.retrieveBrowserLoginLink();
+         this.primaryField.setText(link == null ? "Starting the sign-in listener..." : link);
       }
 
       this.setButtonsAndVisibility();
@@ -413,79 +562,80 @@ public final class AddAccountScreen extends GuiScreen {
       return BrowserAccount.startOAuthServerAndGetLoginUrl(this::addBrowserAccount);
    }
 
-   private void addBrowserAccount(String s) {
+   private void addBrowserAccount(String refreshToken) {
       this.mc.addScheduledTask(() -> {
-         this.statusRenderer.setStatus(EnumChatFormatting.GREEN + "Processing refresh token...", 1500);
-         this.secondaryField.setText(s);
+         this.statusRenderer.setStatus(EnumChatFormatting.GREEN + "Microsoft sign-in received, finishing up...", 60000);
+         this.secondaryField.setText(refreshToken);
       });
       this.taskLock.execute(() -> {
-         BrowserAccount account = new BrowserAccount(s);
+         BrowserAccount account = new BrowserAccount(refreshToken);
          LoginResult result = account.login();
          this.mc.addScheduledTask(() -> this.login(account, result, true));
       });
    }
 
    private void setButtonsAndVisibility() {
-      AccountType AccountType = this.getAccountType();
-      this.primaryField.setMaxStringLength(AccountType == AccountType.COOKIE ? 512 : 64);
-      this.tokenField.setMaxStringLength(1024);
-      this.secondaryField.setMaxStringLength(1024);
-      if (this.displayedAccountType != AccountType) {
-         this.displayedAccountType = AccountType;
+      AccountType accountType = this.getAccountType();
+      this.primaryField.setMaxStringLength(accountType == AccountType.COOKIE ? 1024 : 128);
+      this.tokenField.setMaxStringLength(4096);
+      this.secondaryField.setMaxStringLength(4096);
+      if (this.displayedAccountType != accountType) {
+         this.displayedAccountType = accountType;
 
          for (GuiTextField guitextfield : this.textFields) {
             guitextfield.setFocused(false);
             guitextfield.setText("");
          }
 
-         if (AccountType == AccountType.COOKIE) {
+         if (accountType == AccountType.COOKIE) {
             this.primaryField.setText(this.altManager.getStorageManager().getLastCookieFilePath());
             this.setCookieFileValid();
          }
 
-         this.primaryField.setFocused(true);
+         this.resolvedToken = "";
+         this.resolvedUuid = "";
+         this.primaryField.setFocused(accountType != AccountType.BROWSER);
+         this.secondaryField.setFocused(accountType == AccountType.BROWSER);
       }
 
-      this.pasteButton.visible = AccountType == AccountType.SESSION || AccountType == AccountType.CREDENTIALS;
-      this.browseButton.visible = AccountType == AccountType.COOKIE;
-      this.randomButton.visible = AccountType == AccountType.SESSION;
-      this.tokenField.setVisible(AccountType == AccountType.SESSION);
-      this.secondaryField.setVisible(AccountType != AccountType.COOKIE);
-      boolean flag1 = AccountType != AccountType.BROWSER;
-      this.primaryField.setEnabled(flag1);
-      if (!flag1 && this.primaryField.isFocused()) {
+      this.pasteButton.visible = accountType != AccountType.COOKIE;
+      this.pasteButton.yPosition = accountType == AccountType.BROWSER ? this.secondaryField.yPosition : this.primaryField.yPosition;
+      this.browseButton.visible = accountType == AccountType.COOKIE;
+      this.randomButton.visible = accountType == AccountType.SESSION;
+      this.tokenField.setVisible(accountType == AccountType.SESSION);
+      this.secondaryField.setVisible(accountType != AccountType.COOKIE);
+      boolean editablePrimary = accountType != AccountType.BROWSER;
+      this.primaryField.setEnabled(editablePrimary);
+      if (!editablePrimary && this.primaryField.isFocused()) {
          this.primaryField.setFocused(false);
       }
 
-      this.copyLinkButton.visible = this.openLinkButton.visible = AccountType == AccountType.BROWSER;
-      boolean flag2 = true;
-      if (flag2 && AccountType == AccountType.SESSION && !AltManagerUtils.isUuid(this.secondaryField.getText())) {
-         flag2 = false;
+      this.copyLinkButton.visible = this.openLinkButton.visible = accountType == AccountType.BROWSER;
+      boolean valid = true;
+      if (accountType == AccountType.SESSION) {
+         valid = AltManagerUtils.isUuid(this.secondaryField.getText().trim())
+            && AltManagerUtils.MINECRAFT_USERNAME_PATTERN.matcher(this.primaryField.getText().trim()).matches()
+            && !this.tokenField.getText().trim().isEmpty();
+      } else if (accountType == AccountType.CREDENTIALS) {
+         valid = !this.secondaryField.getText().isEmpty() && !this.primaryField.getText().trim().isEmpty();
+      } else if (accountType == AccountType.COOKIE) {
+         valid = this.cookieFileValid;
+      } else if (accountType == AccountType.BROWSER) {
+         valid = !this.secondaryField.getText().trim().isEmpty();
       }
 
-      if (flag2 && AccountType == AccountType.CREDENTIALS && (this.secondaryField.getText().isEmpty() || this.primaryField.getText().isEmpty())) {
-         flag2 = false;
+      boolean busy = this.taskLock.isLocked();
+      this.createButton.enabled = !busy && valid;
+      this.createButton.displayString = busy ? "Signing in..." : "Add account";
+      this.cancelButton.enabled = !busy;
+      int y = this.height / 4 + 96;
+
+      while (this.isCollidingWithTextFields(y)) {
+         y += 4;
       }
 
-      if (flag2 && AccountType == AccountType.COOKIE && !this.cookieFileValid) {
-         flag2 = false;
-      }
-
-      if (flag2 && AccountType == AccountType.BROWSER && this.secondaryField.getText().isEmpty()) {
-         flag2 = false;
-      }
-
-      boolean flag = this.taskLock.isLocked();
-      this.createButton.enabled = !flag && flag2;
-      this.cancelButton.enabled = !flag;
-      int i = this.height / 4 + 96;
-
-      while (this.isCollidingWithTextFields(i)) {
-         i += 4;
-      }
-
-      this.createButton.yPosition = i;
-      this.cancelButton.yPosition = i + 24;
+      this.createButton.yPosition = y;
+      this.cancelButton.yPosition = y + 24;
    }
 
    boolean isBusy() {
@@ -504,32 +654,43 @@ public final class AddAccountScreen extends GuiScreen {
       setButtonsAndVisibility();
    }
 
+   /** Paths separated by '|'. A directory contributes every regular file directly inside it. */
    private List<File> getCookieFiles() {
-      ArrayList<File> arraylist = new ArrayList<>();
-      String s = this.primaryField.getText();
-      String[] astring = s.split("\\|");
-
-      for (String s1 : astring) {
-         if (s1.length() >= 2) {
-            arraylist.add(new File(s1));
+      ArrayList<File> files = new ArrayList<>();
+      for (String path : this.primaryField.getText().split("\\|")) {
+         String trimmed = path.trim();
+         if (trimmed.length() < 2) {
+            continue;
+         }
+         File file = new File(trimmed);
+         if (file.isDirectory()) {
+            File[] children = file.listFiles(File::isFile);
+            if (children != null) {
+               Arrays.sort(children);
+               files.addAll(Arrays.asList(children));
+            }
+         } else {
+            files.add(file);
          }
       }
-
-      return arraylist;
+      return files;
    }
 
    public void setCookieFileValid() {
-      this.cookieFileValid = this.getCookieFiles().stream().anyMatch(File::exists);
+      this.cookieFileValid = this.getCookieFiles().stream().anyMatch(File::isFile);
       if (this.cookieFileValid) {
          this.altManager.getStorageManager().setLastCookieFilePath(this.primaryField.getText());
       }
    }
 
-   private boolean isCollidingWithTextFields(int i) {
+   private boolean isCollidingWithTextFields(int y) {
       for (GuiTextField guitextfield : this.textFields) {
-         if (i <= guitextfield.yPosition + guitextfield.height + 9) {
+         if (guitextfield.getVisible() && y <= guitextfield.yPosition + guitextfield.height + 9) {
             return true;
          }
+      }
+      if (this.getAccountType() == AccountType.BROWSER && y <= this.openLinkButton.yPosition + 24) {
+         return true;
       }
 
       return false;

@@ -3,8 +3,10 @@ package dev.pugrilla.altmanager.gui;
 import dev.pugrilla.altmanager.account.AccountType;
 import dev.pugrilla.altmanager.util.ColorUtils;
 
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiButton;
-import net.minecraft.util.EnumChatFormatting;
+
+/** A tab-style label used to pick the account type on the add screen. */
 class AccountTypeButton {
    private final AddAccountScreen parent;
    private final int x;
@@ -40,29 +42,23 @@ class AccountTypeButton {
       return this.parent.getAltManager().getStorageManager().getSelectedAddAccountType() == this.accountType;
    }
 
-   public void draw(int i, int j) {
-      String object = this.getName();
-      boolean flag = this.isHovered(i, j);
-      short short1 = 160;
-      if (this.isSelected()) {
-         short1 += 65;
+   public void draw(int mouseX, int mouseY) {
+      boolean hovered = this.isHovered(mouseX, mouseY);
+      boolean selected = this.isSelected();
+      int color = selected ? ColorUtils.TEXT_PRIMARY : hovered ? ColorUtils.grayscale(215) : ColorUtils.grayscale(150);
+      this.parent.mc.fontRendererObj.drawStringWithShadow(this.getName(), this.x, this.y, color);
+      if (selected) {
+         Gui.drawRect(this.x - 1, this.y + 10, this.x + this.textWidth + 1, this.y + 11, ColorUtils.ACCENT);
+      } else if (hovered) {
+         Gui.drawRect(this.x - 1, this.y + 10, this.x + this.textWidth + 1, this.y + 11, ColorUtils.grayscaleWithAlpha(255, 70));
       }
-
-      if (flag) {
-         short1 += this.isSelected() ? 30 : 35;
-      }
-
-      this.parent
-         .mc
-         .fontRendererObj
-         .drawStringWithShadow((!this.isSelected() && !flag ? "" : EnumChatFormatting.UNDERLINE) + object, this.x, this.y, ColorUtils.grayscale(short1));
    }
 
    private boolean isHovered(int i, int j) {
-      return j >= this.y
-         && j <= this.y + this.parent.getFontRenderer().FONT_HEIGHT
-         && i >= this.x
-         && i <= this.x + this.textWidth;
+      return j >= this.y - 2
+         && j <= this.y + this.parent.getFontRenderer().FONT_HEIGHT + 3
+         && i >= this.x - 3
+         && i <= this.x + this.textWidth + 3;
    }
 
    public void mouseClicked(int i, int j, int k) {

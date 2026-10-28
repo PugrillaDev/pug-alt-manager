@@ -16,7 +16,8 @@ if (-not (Test-Path -LiteralPath $java)) {
    throw "Java was not found at $java"
 }
 
-$versionOutput = & $java -version 2>&1 | Out-String
+# cmd.exe merges stderr so Windows PowerShell 5.1 does not turn the version banner into a NativeCommandError.
+$versionOutput = (cmd.exe /c "`"$java`" -version 2>&1") -join "`n"
 if ($versionOutput -notmatch 'version "1\.8\.') {
    throw "Java 8 is required. Detected:`n$versionOutput"
 }
@@ -28,7 +29,14 @@ if ($Offline) {
 
 Push-Location $projectRoot
 try {
-   & $wrapper @arguments
+   # Gradle writes compiler notes to stderr; only the exit code decides success.
+   $previousPreference = $ErrorActionPreference
+   $ErrorActionPreference = 'Continue'
+   try {
+      & $wrapper @arguments
+   } finally {
+      $ErrorActionPreference = $previousPreference
+   }
    if ($LASTEXITCODE -ne 0) {
       throw "Gradle build failed with exit code $LASTEXITCODE"
    }

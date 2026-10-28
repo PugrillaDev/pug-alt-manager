@@ -10,9 +10,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.net.URI;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
-/** UUID-to-texture metadata. Minecraft's SkinManager caches the PNG by its hash. */
+/** UUID-to-texture metadata (skin, model and cape). Minecraft's SkinManager caches the PNG data by hash. */
 public final class SkinProfileCache {
    private final Path directory;
 
@@ -21,14 +23,47 @@ public final class SkinProfileCache {
    }
 
    public MinecraftProfileTexture read(UUID uuid) {
+      JsonObject data = this.readJson(uuid);
+      if (data == null || !data.has("url")) {
+         return null;
+      }
+      try {
+         String url = data.get("url").getAsString();
+         if (!isTrustedTexture(url)) {
+            return null;
+         }
+         Map<String, String> metadata = Collections.emptyMap();
+         if (data.has("model") && "slim".equals(data.get("model").getAsString())) {
+            metadata = new HashMap<>();
+            metadata.put("model", "slim");
+         }
+         return new MinecraftProfileTexture(url, metadata);
+      } catch (RuntimeException ignored) {
+         return null;
+      }
+   }
+
+   /** The cached Mojang cape, or null when the profile has none or nothing is cached. */
+   public MinecraftProfileTexture readCape(UUID uuid) {
+      JsonObject data = this.readJson(uuid);
+      if (data == null || !data.has("cape")) {
+         return null;
+      }
+      try {
+         String url = data.get("cape").getAsString();
+         return isTrustedTexture(url) ? new MinecraftProfileTexture(url, Collections.emptyMap()) : null;
+      } catch (RuntimeException ignored) {
+         return null;
+      }
+   }
+
+   private JsonObject readJson(UUID uuid) {
       try {
          Path path = this.directory.resolve(uuid + ".json");
          if (Files.size(path) > 8192L) {
             return null;
          }
-         JsonObject data = new JsonParser().parse(new String(Files.readAllBytes(path), StandardCharsets.UTF_8)).getAsJsonObject();
-         String url = data.get("url").getAsString();
-         return isTrustedTexture(url) ? new MinecraftProfileTexture(url, Collections.emptyMap()) : null;
+         return new JsonParser().parse(new String(Files.readAllBytes(path), StandardCharsets.UTF_8)).getAsJsonObject();
       } catch (IOException | RuntimeException ignored) {
          return null;
       }
@@ -44,12 +79,23 @@ public final class SkinProfileCache {
    }
 
    public void write(UUID uuid, MinecraftProfileTexture texture) throws IOException {
-      if (!isTrustedTexture(texture.getUrl())) {
+      this.write(uuid, texture, null);
+   }
+
+   public void write(UUID uuid, MinecraftProfileTexture skin, MinecraftProfileTexture cape) throws IOException {
+      if (!isTrustedTexture(skin.getUrl())) {
          throw new IOException("Untrusted player skin host");
       }
       Files.createDirectories(this.directory);
       JsonObject data = new JsonObject();
-      data.addProperty("url", texture.getUrl());
+      data.addProperty("url", skin.getUrl());
+      String model = skin.getMetadata("model");
+      if (model != null) {
+         data.addProperty("model", model);
+      }
+      if (cape != null && isTrustedTexture(cape.getUrl())) {
+         data.addProperty("cape", cape.getUrl());
+      }
       Path temporary = Files.createTempFile(this.directory, "skin-", ".tmp");
       try {
          Files.write(temporary, data.toString().getBytes(StandardCharsets.UTF_8));

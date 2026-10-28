@@ -2,6 +2,41 @@
 
 All notable changes to Pug Alt Manager are documented here.
 
+## 1.3 - 2026-10-28
+
+### Added
+
+- Lock an unlocked repository again, and set, change, or remove a repository password from Manage repository
+- Flat front-view skin preview on the account and skin screens; Mojang and OptiFine capes shown on the account screen
+- OptiFine cape editor button that signs the account in with Mojang and opens the editor link, matching OptiFine's own flow
+- Paste a bare Minecraft access token as a Session account; the profile name and UUID are looked up automatically
+- Paste button for Microsoft refresh tokens on the Browser tab
+- Copy token and Copy UUID buttons, plus session expiry, ban state, creation, and last-use details on the account screen
+- Keyboard navigation in the account list: arrows move the highlight, Enter logs in, Delete removes, Ctrl+A selects all, Enter unlocks a locked repository
+- Shift-click selects a range, Ctrl-click toggles single accounts, and the selection anchor follows the last click
+- Head of the signed-in account on the main-menu button and next to the "logged in as" text
+- Cookie file paths may point at a folder; every file inside is imported
+- Enter submits and Tab switches fields on the add, create, manage, and skin screens
+- Search placeholder, filtered counts in the header, and status messages for imports, exports, moves, and deletions
+
+### Changed
+
+- Redesigned account rows: wider list that scales with the window, type and ACTIVE badges, cleaner status and ban labels
+- Redesigned repository rows with lock state, and friendlier sort names such as "Newest first" and "Unbanned first"
+- Name sorting ignores case; ban sorting orders unbanned, unchecked, temporary, and permanent bans consistently
+- Changes are saved about five seconds after they stop instead of after two minutes
+- Deleting selected accounts asks for confirmation; moving to the current repository is skipped
+- Hypixel unban detection uses the successful connection event instead of matching a specific chat message
+- Clearer labels, hints, and error messages across every screen
+
+### Fixed
+
+- Shift-click range selection no longer drops the anchor account when selecting upwards
+- Scroll-bar dragging works again after clicking an account or repository row
+- Returning from a dialog or child screen keeps the list scroll position
+- Relative times roll over at exact minute, hour, and day boundaries
+- Ban-check network output goes to the log instead of standard output
+
 ## 1.2.3 - 2026-10-23
 
 ### Fixed

@@ -30,6 +30,8 @@ import java.util.Map.Entry;
 import net.minecraft.client.Minecraft;
 public final class FileStorageManager implements StorageManager {
    private static final int STORAGE_VERSION = 1;
+   /** Changes are flushed shortly after they stop; a crash loses at most this window. */
+   private static final long AUTO_SAVE_DELAY_MS = 5000L;
    private static final int STORAGE_MAGIC = 15837929;
    private static final String STORAGE_DIRECTORY_NAME = ".pugaltmanager";
    private static final String LEGACY_STORAGE_DIRECTORY_NAME = ".micsaltman";
@@ -156,12 +158,12 @@ public final class FileStorageManager implements StorageManager {
          }
 
          Long olong = this.autoSaveRequestedAt;
-         if (olong != null && System.currentTimeMillis() - olong > 120000L) {
+         if (olong != null && System.currentTimeMillis() - olong > AUTO_SAVE_DELAY_MS) {
             this.autoSaveRequestedAt = null;
             Minecraft.getMinecraft().addScheduledTask(() -> {
                try {
                   this.save();
-                  this.logger.info("Successful account auto-save");
+                  this.logger.debug("Successful account auto-save");
                } catch (Throwable throwable) {
                   this.logger.error("Failed to auto-save", throwable);
                   this.autoSaveRequestedAt = System.currentTimeMillis();
@@ -174,14 +176,14 @@ public final class FileStorageManager implements StorageManager {
    public void setAutoSaveNowIfRequired() {
       if (this.autoSaveRequestedAt != null) {
          this.autoSaveRequestedAt = 0L;
-         this.logger.info("Forced auto-save sequence to start next second");
+         this.logger.debug("Forced auto-save sequence to start next second");
       }
    }
 
    public synchronized void setAutoSaveRequired() {
       if (this.autoSaveRequestedAt == null) {
          this.autoSaveRequestedAt = System.currentTimeMillis();
-         this.logger.info("Started auto-save sequence");
+         this.logger.debug("Started auto-save sequence");
       }
    }
 

@@ -19,6 +19,7 @@ $artifact = Join-Path $projectRoot "build\libs\pug-alt-manager-$modVersion.jar"
 if (-not (Test-Path -LiteralPath $artifact)) {
    throw "Production artifact does not exist: $artifact"
 }
+& (Join-Path $PSScriptRoot 'assert-production-jar.ps1') -Artifact $artifact
 
 $modsDirectory = Join-Path ([IO.Path]::GetFullPath($MinecraftDirectory)) 'mods'
 New-Item -ItemType Directory -Force -Path $modsDirectory | Out-Null

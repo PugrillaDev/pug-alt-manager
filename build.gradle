@@ -65,6 +65,9 @@ afterEvaluate {
             task.classpath += sourceSets.test.output
             task.environment 'APPDATA', file("$buildDir/smoke-appdata").absolutePath
             task.systemProperty 'pugaltmanager.smoke', 'true'
+            // runClient rebuilds the plain jar; reobfuscate it again so build/libs never holds a dev-named JAR.
+            task.finalizedBy 'reobfJar'
+            task.outputs.upToDateWhen { false }
         }
     }
 }

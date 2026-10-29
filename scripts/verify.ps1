@@ -58,6 +58,8 @@ if ($entries -notcontains 'mcmod.info') {
    throw 'mcmod.info is missing.'
 }
 
+& (Join-Path $PSScriptRoot 'assert-production-jar.ps1') -Artifact $artifact
+
 $hash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
 
 [pscustomobject]@{

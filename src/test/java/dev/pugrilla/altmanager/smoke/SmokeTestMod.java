@@ -7,6 +7,9 @@ import dev.pugrilla.altmanager.account.AccountType;
 import dev.pugrilla.altmanager.account.SessionAccount;
 import dev.pugrilla.altmanager.gui.AddAccountScreen;
 import dev.pugrilla.altmanager.gui.AltManagerScreen;
+import dev.pugrilla.altmanager.gui.CapesScreen;
+import dev.pugrilla.altmanager.gui.ClientStatusScreen;
+import dev.pugrilla.altmanager.gui.IntegrationsScreen;
 import dev.pugrilla.altmanager.gui.CreateRepositoryScreen;
 import dev.pugrilla.altmanager.gui.ManageRepositoryScreen;
 import dev.pugrilla.altmanager.gui.PreferencesScreen;
@@ -158,6 +161,13 @@ public final class SmokeTestMod {
       this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.alpha)));
       this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.bravo)));
       this.steps.add(() -> main.openChild(new SkinCustomizationScreen(main, this.charlie, this.manager)));
+      this.steps.add(() -> main.openChild(new CapesScreen(this.manager, main, this.charlie)));
+      this.steps.add(() -> {
+         storage.setClientStatusApiKey("");
+         storage.setLunarLockerApiKey("");
+         main.openChild(new ClientStatusScreen(this.manager, main, this.alpha));
+      });
+      this.steps.add(() -> main.openChild(new IntegrationsScreen(this.manager, main)));
       for (AccountType type : AccountType.values()) {
          this.steps.add(() -> {
             storage.setSelectedAddAccountType(type);

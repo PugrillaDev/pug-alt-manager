@@ -16,6 +16,8 @@ import java.util.UUID;
 
 /** UUID-to-texture metadata (skin, model and cape). Minecraft's SkinManager caches the PNG data by hash. */
 public final class SkinProfileCache {
+   /** Bumped when an entry starts holding more data; older entries are refreshed on first use. */
+   private static final int FORMAT_VERSION = 2;
    private final Path directory;
 
    public SkinProfileCache(Path directory) {
@@ -69,8 +71,13 @@ public final class SkinProfileCache {
       }
    }
 
+   /** True while the entry is less than a day old and was written by a version that also records the cape. */
    public boolean isFresh(UUID uuid, long now) {
       try {
+         JsonObject data = this.readJson(uuid);
+         if (data == null || !data.has("v") || data.get("v").getAsInt() != FORMAT_VERSION) {
+            return false;
+         }
          long modified = Files.getLastModifiedTime(this.directory.resolve(uuid + ".json")).toMillis();
          return now >= modified && now - modified < 86400000L;
       } catch (IOException ignored) {
@@ -88,6 +95,7 @@ public final class SkinProfileCache {
       }
       Files.createDirectories(this.directory);
       JsonObject data = new JsonObject();
+      data.addProperty("v", FORMAT_VERSION);
       data.addProperty("url", skin.getUrl());
       String model = skin.getMetadata("model");
       if (model != null) {
@@ -109,7 +117,7 @@ public final class SkinProfileCache {
       Files.deleteIfExists(this.directory.resolve(uuid + ".json"));
    }
 
-   private static boolean isTrustedTexture(String url) {
+   public static boolean isTrustedTexture(String url) {
       try {
          URI uri = URI.create(url);
          return ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))

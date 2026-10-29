@@ -36,6 +36,8 @@ public final class ViewAccountScreen extends GuiScreen {
    private GuiButton copyCodeButton;
    private GuiButton copyUuidButton;
    private GuiButton skinSettingsButton;
+   private GuiButton capesButton;
+   private GuiButton clientsButton;
    private GuiButton deleteButton;
    private GuiButton moveButton;
    private GuiButton backButton;
@@ -68,19 +70,21 @@ public final class ViewAccountScreen extends GuiScreen {
       int row = 114;
       this.buttonList.add(this.setUsernameButton = new GuiButton(0, left, row, 98, 20, "Set username"));
       this.buttonList.add(this.skinSettingsButton = new GuiButton(2, middle, row, 98, 20, "Skin settings"));
-      this.buttonList.add(this.refreshButton = new GuiButton(5, right, row, 98, 20, "Refresh session"));
+      this.buttonList.add(this.capesButton = new GuiButton(12, right, row, 98, 20, "Capes"));
       row += 24;
-      this.buttonList.add(this.banCheckButton = new GuiButton(6, left, row, 98, 20, "Hypixel ban check"));
-      this.buttonList.add(this.capeEditorButton = new GuiButton(9, middle, row, 98, 20, "OptiFine cape"));
-      this.buttonList.add(this.copySessionButton = new GuiButton(7, right, row, 98, 20, "Copy session"));
+      this.buttonList.add(this.refreshButton = new GuiButton(5, left, row, 98, 20, "Refresh session"));
+      this.buttonList.add(this.banCheckButton = new GuiButton(6, middle, row, 98, 20, "Hypixel ban check"));
+      this.buttonList.add(this.capeEditorButton = new GuiButton(9, right, row, 98, 20, "OptiFine cape"));
       row += 24;
-      this.buttonList.add(this.copyTokenButton = new GuiButton(10, left, row, 98, 20, "Copy token"));
-      this.buttonList.add(this.copyCodeButton = new GuiButton(8, middle, row, 98, 20, "Copy share code"));
+      this.buttonList.add(this.clientsButton = new GuiButton(13, left, row, 98, 20, "Clients"));
+      this.buttonList.add(this.moveButton = new GuiButton(3, middle, row, 98, 20, "Move to..."));
       this.buttonList.add(this.copyUuidButton = new GuiButton(11, right, row, 98, 20, "Copy UUID"));
       row += 24;
-      this.buttonList.add(this.moveButton = new GuiButton(3, left, row, 98, 20, "Move to..."));
-      this.buttonList.add(this.deleteButton = new GuiButton(4, middle, row, 98, 20, EnumChatFormatting.RED + "Delete"));
-      this.buttonList.add(this.backButton = new GuiButton(1, center - 100, this.height - 28, 200, 20, "Back"));
+      this.buttonList.add(this.copySessionButton = new GuiButton(7, left, row, 98, 20, "Copy session"));
+      this.buttonList.add(this.copyTokenButton = new GuiButton(10, middle, row, 98, 20, "Copy token"));
+      this.buttonList.add(this.copyCodeButton = new GuiButton(8, right, row, 98, 20, "Copy share code"));
+      this.buttonList.add(this.backButton = new GuiButton(1, center - 100, this.height - 28, 98, 20, "Back"));
+      this.buttonList.add(this.deleteButton = new GuiButton(4, center + 2, this.height - 28, 98, 20, EnumChatFormatting.RED + "Delete"));
       this.setVisibilityAndEnabled();
    }
 
@@ -89,7 +93,7 @@ public final class ViewAccountScreen extends GuiScreen {
       this.setUsernameButton.enabled = !this.usernameField.getText().equals(this.originalUsername)
          && AltManagerUtils.MINECRAFT_USERNAME_PATTERN.matcher(this.usernameField.getText()).matches()
          && !busy;
-      this.skinSettingsButton.enabled = this.backButton.enabled = this.deleteButton.enabled = this.moveButton.enabled = this.refreshButton.enabled = this.banCheckButton.enabled = this.capeEditorButton.enabled = !busy;
+      this.skinSettingsButton.enabled = this.backButton.enabled = this.deleteButton.enabled = this.moveButton.enabled = this.refreshButton.enabled = this.banCheckButton.enabled = this.capeEditorButton.enabled = this.capesButton.enabled = this.clientsButton.enabled = !busy;
       this.capeEditorButton.displayString = this.capeEditorLink == null ? "OptiFine cape" : "Copy cape link";
    }
 
@@ -127,6 +131,10 @@ public final class ViewAccountScreen extends GuiScreen {
          this.drawCreativeTabHoveringText("Copies name:uuid:token. Paste it as a Session account to give someone temporary access.", mouseX, mouseY);
       } else if (this.copyCodeButton.isMouseOver()) {
          this.drawCreativeTabHoveringText("Copies the session as an obfuscated share code for the Session account paste button.", mouseX, mouseY);
+      } else if (this.capesButton.isMouseOver()) {
+         this.drawCreativeTabHoveringText("Shows every official cape this account owns and lets you choose which one to wear.", mouseX, mouseY);
+      } else if (this.clientsButton.isMouseOver()) {
+         this.drawCreativeTabHoveringText("Lunar, Badlion, Essential and LabyMod detection plus the Lunar locker, through the APIs set under Preferences > Integrations.", mouseX, mouseY);
       }
    }
 
@@ -140,6 +148,7 @@ public final class ViewAccountScreen extends GuiScreen {
       int capeScale = 2;
       int capeX = this.width / 2 + 104;
       this.drawCapeSlot(capeX, y, "Mojang", capeScale, textures.getCape() != null, textures.isResolved(), () -> PlayerSkinRenderer.drawCape(textures.getCape(), capeX, y + 7, capeScale));
+      this.altManager.getMainScreen().drawSmallStringWithShadow("worn now", capeX - 2, y + 7 + 16 * capeScale + 3, ColorUtils.TEXT_MUTED);
       CapeService.OptifineCape optifine = this.altManager.getCapeService().getOptifineCape(this.account.getUsername());
       int optifineX = capeX + 10 * capeScale + 6;
       this.drawCapeSlot(optifineX, y, "OptiFine", capeScale, optifine != null && optifine.isAvailable(), true, () -> PlayerSkinRenderer.drawCape(optifine, optifineX, y + 7, capeScale));
@@ -220,6 +229,10 @@ public final class ViewAccountScreen extends GuiScreen {
          this.back();
       } else if (guibutton == this.skinSettingsButton) {
          this.mc.displayGuiScreen(new SkinCustomizationScreen(this, this.account, this.altManager));
+      } else if (guibutton == this.capesButton) {
+         this.mc.displayGuiScreen(new CapesScreen(this.altManager, this, this.account));
+      } else if (guibutton == this.clientsButton) {
+         this.mc.displayGuiScreen(new ClientStatusScreen(this.altManager, this, this.account));
       } else if (guibutton == this.setUsernameButton) {
          this.changeUsername();
       } else if (guibutton == this.deleteButton) {

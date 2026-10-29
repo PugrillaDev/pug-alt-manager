@@ -7,6 +7,10 @@ All notable changes to Pug Alt Manager are documented here.
 ### Added
 
 - Lock an unlocked repository again, and set, change, or remove a repository password from Manage repository
+- Capes screen listing every official cape the account owns (Migrator, anniversary, event capes, ...), with click-to-wear and unequip
+- Clients screen showing Lunar, Badlion, Essential, and LabyMod detection through the client status API, with equipped Lunar cosmetic names and Badlion badges
+- Lunar locker section listing the account's owned and equipped Lunar cosmetics, outfits, rank, and emote counts through the LunarWebsocket API
+- Integrations preferences for the API URLs and keys; a bundled catalog resolves Lunar cosmetic ids to names and categories
 - Flat front-view skin preview on the account and skin screens; Mojang and OptiFine capes shown on the account screen
 - OptiFine cape editor button that signs the account in with Mojang and opens the editor link, matching OptiFine's own flow
 - Paste a bare Minecraft access token as a Session account; the profile name and UUID are looked up automatically
@@ -36,6 +40,7 @@ All notable changes to Pug Alt Manager are documented here.
 - Returning from a dialog or child screen keeps the list scroll position
 - Relative times roll over at exact minute, hour, and day boundaries
 - Ban-check network output goes to the log instead of standard output
+- Mojang capes cached before 1.3 are refreshed once, so capes no longer stay hidden for a day on existing accounts
 
 ## 1.2.3 - 2026-10-23
 

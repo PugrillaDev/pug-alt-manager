@@ -16,9 +16,22 @@ The OptiFine cape editor button reproduces OptiFine's in-game flow: a 128-bit ra
 
 A pasted access token is accepted on the Session tab when it looks like a JWT. The profile endpoint resolves the name and UUID; invalid or expired tokens are reported instead of added. The account screen shows the token's expiry, read from the JWT `exp` claim only as a hint. Copy token hands out the raw token; anyone holding it can play as the account until it expires, which is the intended temporary-access use.
 
+## Owned capes
+
+The session server only exposes the cape a profile is wearing, so the account row and preview show that one. The Capes screen reads `GET /minecraft/profile` with the account's token instead, which lists every owned cape with its id, alias, texture URL, and state. Wearing one is `PUT /minecraft/profile/capes/active` with the cape id; unequipping is `DELETE` on the same path. The head cache is invalidated a moment later so the preview follows. Cape textures are loaded through the skin manager, which only accepts `textures.minecraft.net` URLs.
+
+## Clients and cosmetics
+
+Two optional companion services feed the Clients screen; neither is contacted until a URL and key are entered under Preferences > Integrations.
+
+- The client status API (`GET {base}/client/{uuid}`, key in the `api-key` header, also sent as a bearer token so a self-hosted `lunar-status-api` works) reports Lunar, Badlion, Essential, and LabyMod detection for any UUID. Lunar entries include the default outfit's cosmetic ids, logo and Lunar+ colors, and badge id; Badlion entries include nametag badge ids. Detection is the last observation and can be cached for up to a day; the screen says so.
+- The Lunar locker API is the LunarWebsocket REST project (`GET {base}/user/{uuid}/profile`, `X-API-Key` plus `X-Minecraft-Access-Token`). It signs the account in to Lunar with its own token and returns rank, every owned and equipped cosmetic, outfits, and emote counts. Because the token leaves the machine, the Integrations screen warns to point it only at a server you run.
+
+Lunar sends cosmetic ids only. `assets/pugaltmanager/lunar-cosmetics.tsv` is a snapshot of the locker catalog (id, name, category) used to label them; unknown ids display as `Cosmetic #id`.
+
 ## Not included
 
-Third-party cosmetics (Lunar, Badlion, Essential, Feather, LabyMod) have no public, stable APIs and would require reverse-engineering each client; they were left out. A full 3D skin editor was judged out of scope for an account manager; the flat preview plus file upload, skin copying, and random skins cover the common cases.
+A full 3D skin editor was judged out of scope for an account manager; the flat preview plus file upload, skin copying, and random skins cover the common cases. Feather has no detection provider in the client status API yet.
 
 ## Verification
 

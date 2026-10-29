@@ -16,6 +16,7 @@ public final class PreferencesScreen extends GuiScreen {
    private GuiButton multiplayerVisibilityButton;
    private GuiButton loggedInUserButton;
    private GuiButton autoRefreshButton;
+   private GuiButton integrationsButton;
    private GuiButton confirmButton;
 
    public PreferencesScreen(AltManager altmanager, GuiScreen guiscreen) {
@@ -30,6 +31,7 @@ public final class PreferencesScreen extends GuiScreen {
       this.buttonList.add(this.multiplayerVisibilityButton = new GuiButton(2, this.width / 2 - 110, 64, 220, 20, ""));
       this.buttonList.add(this.loggedInUserButton = new GuiButton(3, this.width / 2 - 110, 88, 220, 20, ""));
       this.buttonList.add(this.autoRefreshButton = new GuiButton(4, this.width / 2 - 110, 112, 220, 20, ""));
+      this.buttonList.add(this.integrationsButton = new GuiButton(5, this.width / 2 - 110, 144, 220, 20, "Integrations..."));
       this.setButtonText();
       super.initGui();
    }
@@ -63,6 +65,8 @@ public final class PreferencesScreen extends GuiScreen {
          this.drawCreativeTabHoveringText("Adds a Multiplayer button to the account manager and an Alt Manager button to the server list and disconnect screens.", i, j);
       } else if (this.autoRefreshButton.isMouseOver()) {
          this.drawCreativeTabHoveringText("Renews expired or rejected sessions automatically before using an account, and after an invalid-session disconnect.", i, j);
+      } else if (this.integrationsButton.isMouseOver()) {
+         this.drawCreativeTabHoveringText("URLs and keys for the client status API and the Lunar locker API used by the Clients screen.", i, j);
       }
    }
 
@@ -79,6 +83,8 @@ public final class PreferencesScreen extends GuiScreen {
    protected void actionPerformed(GuiButton guibutton) throws IOException {
       if (guibutton == this.confirmButton) {
          this.mc.displayGuiScreen(this.previousScreen);
+      } else if (guibutton == this.integrationsButton) {
+         this.mc.displayGuiScreen(new IntegrationsScreen(this.altManager, this));
       } else {
          if (guibutton == this.doubleClickActionButton) {
             this.altManager.getStorageManager().setAccountDoubleClickAction(this.altManager.getStorageManager().getAccountDoubleClickAction().next());

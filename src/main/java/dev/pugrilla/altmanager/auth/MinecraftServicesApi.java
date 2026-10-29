@@ -1,5 +1,6 @@
 package dev.pugrilla.altmanager.auth;
 
+import dev.pugrilla.altmanager.skin.ProfileCape;
 import dev.pugrilla.altmanager.skin.SkinVariant;
 
 import com.google.gson.JsonElement;
@@ -139,6 +140,40 @@ public final class MinecraftServicesApi {
          body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
          return request("POST", "https://api.minecraftservices.com/minecraft/profile/skins", token,
             "multipart/form-data; boundary=" + boundary, body.toByteArray()).status;
+      } catch (IOException failure) {
+         return -1;
+      }
+   }
+
+   /** The capes a profile owns, with the HTTP status of the lookup (200 on success, -1 when unreachable). */
+   public static final class CapesResponse {
+      public final int status;
+      public final List<ProfileCape> capes;
+
+      private CapesResponse(int status, List<ProfileCape> capes) {
+         this.status = status;
+         this.capes = capes;
+      }
+   }
+
+   public static CapesResponse getCapes(String token) {
+      try {
+         Response response = request("GET", "https://api.minecraftservices.com/minecraft/profile", token, null, null);
+         return new CapesResponse(response.status, response.status == 200 ? ProfileCape.parse(response.body) : java.util.Collections.emptyList());
+      } catch (IOException | RuntimeException failure) {
+         return new CapesResponse(-1, java.util.Collections.emptyList());
+      }
+   }
+
+   public static int setActiveCape(String token, String capeId) {
+      JsonObject body = new JsonObject();
+      body.addProperty("capeId", capeId);
+      return sendJson("PUT", "https://api.minecraftservices.com/minecraft/profile/capes/active", token, body);
+   }
+
+   public static int removeActiveCape(String token) {
+      try {
+         return request("DELETE", "https://api.minecraftservices.com/minecraft/profile/capes/active", token, null, null).status;
       } catch (IOException failure) {
          return -1;
       }

@@ -29,6 +29,26 @@ public class StorageSettingsTest {
       assertEquals("TestUser", restored.getSearchTerm());
    }
 
+   @Test public void integrationSettingsSurviveRestartAndDefaultWhenAbsent() throws Exception {
+      File directory = temporary.newFolder();
+      FileStorageManager original = new FileStorageManager(null, directory, false);
+      assertEquals("https://privatemethod.xyz/api", original.getClientStatusApiUrl());
+      assertEquals("", original.getClientStatusApiKey());
+      assertEquals("http://localhost:3000", original.getLunarLockerApiUrl());
+      original.setClientStatusApiUrl("https://example.test/api");
+      original.setClientStatusApiKey("status-key");
+      original.setLunarLockerApiUrl("http://127.0.0.1:3001");
+      original.setLunarLockerApiKey("locker-key");
+      original.save();
+      FileStorageManager restored = new FileStorageManager(null, directory, false);
+      assertEquals("https://example.test/api", restored.getClientStatusApiUrl());
+      assertEquals("status-key", restored.getClientStatusApiKey());
+      assertEquals("http://127.0.0.1:3001", restored.getLunarLockerApiUrl());
+      assertEquals("locker-key", restored.getLunarLockerApiKey());
+      restored.setClientStatusApiKey(null);
+      assertEquals("", restored.getClientStatusApiKey());
+   }
+
    @Test public void olderStorageWithoutRefreshPreferenceDefaultsToEnabled() throws Exception {
       File directory = temporary.newFolder();
       FileStorageManager original = new FileStorageManager(null, directory, false);
@@ -36,7 +56,15 @@ public class StorageSettingsTest {
       original.save();
       File database = new File(directory, "accounts.dat");
       byte[] current = Files.readAllBytes(database.toPath());
-      Files.write(database.toPath(), Arrays.copyOf(current, current.length - 1));
+      int integrationBytes = 0;
+      for (String value : new String[]{original.getClientStatusApiUrl(), original.getClientStatusApiKey(), original.getLunarLockerApiUrl(), original.getLunarLockerApiKey()}) {
+         integrationBytes += 2 + value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+      }
+      Files.write(database.toPath(), Arrays.copyOf(current, current.length - integrationBytes));
+      FileStorageManager withoutIntegrations = new FileStorageManager(null, directory, false);
+      assertFalse(withoutIntegrations.isAutoRefreshSession());
+      assertEquals("", withoutIntegrations.getClientStatusApiKey());
+      Files.write(database.toPath(), Arrays.copyOf(current, current.length - integrationBytes - 1));
       assertTrue(new FileStorageManager(null, directory, false).isAutoRefreshSession());
    }
 

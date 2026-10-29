@@ -36,6 +36,21 @@ public class SkinProfileCacheTest {
       assertNotNull(cache.read(id));
    }
 
+   @Test public void capeIsCachedAndEntriesWrittenBeforeCapesAreRefreshed() throws Exception {
+      Path path = temporary.newFolder().toPath();
+      SkinProfileCache cache = new SkinProfileCache(path);
+      Files.write(path.resolve(id + ".json"), ("{\"url\":\"" + url + "\"}").getBytes(StandardCharsets.UTF_8));
+      assertNotNull(cache.read(id));
+      assertNull(cache.readCape(id));
+      assertFalse("old entries without a version must be refreshed even when recent", cache.isFresh(id, System.currentTimeMillis()));
+      cache.write(id, new MinecraftProfileTexture(url, Collections.emptyMap()), new MinecraftProfileTexture(url + "cape", Collections.emptyMap()));
+      assertTrue(cache.isFresh(id, System.currentTimeMillis()));
+      assertEquals(url + "cape", cache.readCape(id).getUrl());
+      cache.write(id, new MinecraftProfileTexture(url, Collections.emptyMap()), null);
+      assertNull(cache.readCape(id));
+      assertTrue(cache.isFresh(id, System.currentTimeMillis()));
+   }
+
    @Test public void corruptAndUntrustedCacheEntriesFallBackSafely() throws Exception {
       Path path = temporary.newFolder().toPath();
       SkinProfileCache cache = new SkinProfileCache(path);

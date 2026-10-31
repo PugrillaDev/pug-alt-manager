@@ -13,7 +13,8 @@ This project reconstructs the behavior and storage format of Mic's Alt Manager 1
 - Expiry-aware session refresh, validation, and persistence; session expiry shown per account
 - Shared player-head, skin, and cape caching across repositories and restarts
 - Flat skin preview, Mojang and OptiFine cape preview, and a direct link into OptiFine's cape editor
-- Owned official capes with click-to-wear, and third-party client detection (Lunar, Badlion, Essential, LabyMod) plus the Lunar locker through optional companion APIs
+- Owned official capes with click-to-wear
+- Pugrilla-style interface with Inter text, panels, and a search dock; everything is bundled, no external services beyond Microsoft, Mojang, OptiFine, NovaSkin, and Hypixel
 - Skin upload, skin copying, and random-skin support
 - Hypixel ban-status checks and automatic unban detection when a connection succeeds
 - Copy session, access token, share code, or UUID for temporary account sharing

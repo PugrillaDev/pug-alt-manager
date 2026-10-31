@@ -49,46 +49,48 @@ public final class CreateRepositoryScreen extends GuiScreen {
       this.createButton.enabled = AltManagerUtils.isValidRepositoryName(this.repositoryNameField.getText());
    }
 
+   private static final int FORM_WIDTH = 420;
+
    public void initGui() {
+      this.fontRendererObj = Ui.font();
       this.buttonList.clear();
-      this.buttonList.add(this.createButton = new GuiButton(0, this.width / 2 - 100, this.height / 4 + 96, "Create"));
-      this.buttonList.add(this.cancelButton = new GuiButton(1, this.width / 2 - 100, this.height / 4 + 120, "Cancel"));
+      int left = UiPage.left(this, FORM_WIDTH);
+      int right = left + UiPage.width(this, FORM_WIDTH);
+      int top = UiPage.CONTENT_TOP;
+      this.buttonList.add(this.cancelButton = UiPage.backButton(1, this));
+      this.buttonList.add(this.createButton = new UiButton(0, right - 14 - 110, top + 156, 110, 20, "Create").primary().icon(Ui.Icon.PLUS));
       if (this.repositoryNameField == null) {
-         this.repositoryNameField = new GuiTextField(0, this.fontRendererObj, 0, 60, 200, 20);
+         this.repositoryNameField = new GuiTextField(0, Ui.font(), 0, 0, 200, 20);
          this.repositoryNameField.setMaxStringLength(32);
          this.repositoryNameField.setFocused(true);
       }
-
-      this.repositoryNameField.xPosition = this.width / 2 - 100;
       if (this.passwordField == null) {
-         this.passwordField = new GuiTextField(0, this.fontRendererObj, 0, this.repositoryNameField.yPosition + 40, 200, 20);
+         this.passwordField = new GuiTextField(0, Ui.font(), 0, 0, 200, 20);
          this.passwordField.setMaxStringLength(128);
       }
-
-      this.passwordField.xPosition = this.width / 2 - 100;
+      for (GuiTextField field : new GuiTextField[]{this.repositoryNameField, this.passwordField}) {
+         field.xPosition = left + 14;
+         field.width = right - left - 28;
+      }
+      this.repositoryNameField.yPosition = top + 58;
+      this.passwordField.yPosition = top + 104;
       this.checkEnabled();
    }
 
    public void drawScreen(int i, int j, float f) {
-      this.drawDefaultBackground();
-      this.drawCenteredString(this.fontRendererObj, "Create a new repository", this.width / 2, 9, ColorUtils.TEXT_PRIMARY);
-      this.drawCenteredString(this.fontRendererObj, "A repository is a named group of accounts.", this.width / 2, 20, ColorUtils.TEXT_SECONDARY);
-      this.drawString(
-         this.fontRendererObj,
-         "Name " + EnumChatFormatting.DARK_GRAY + "(" + this.repositoryNameField.getText().length() + "/" + this.repositoryNameField.getMaxStringLength() + ")",
-         this.width / 2 - 100,
-         this.repositoryNameField.yPosition - 11,
-         ColorUtils.LABEL
-      );
-      this.repositoryNameField.drawTextBox();
-      this.drawString(
-         this.fontRendererObj,
-         "Password " + EnumChatFormatting.DARK_GRAY + "(optional, encrypts the repository)",
-         this.width / 2 - 100,
-         this.passwordField.yPosition - 11,
-         ColorUtils.LABEL
-      );
-      AltManagerUtils.drawPasswordField(this.passwordField);
+      UiPage.chrome(this, null, "New repository");
+      int left = UiPage.left(this, FORM_WIDTH);
+      int right = left + UiPage.width(this, FORM_WIDTH);
+      int top = UiPage.CONTENT_TOP;
+      UiPage.card(left, top, right, top + 190, "Repository details", "A repository is a named group of accounts, like a folder.");
+      UiPage.label("Name", left + 14, this.repositoryNameField.yPosition - 12);
+      Ui.textRight(this.repositoryNameField.getText().length() + "/" + this.repositoryNameField.getMaxStringLength(), right - 14, this.repositoryNameField.yPosition - 12, Ui.DIM);
+      Ui.field(this.repositoryNameField, "Main, Alts, Ranked...");
+      UiPage.label("Password", left + 14, this.passwordField.yPosition - 12);
+      Ui.textRight("optional", right - 14, this.passwordField.yPosition - 12, Ui.DIM);
+      Ui.field(this.passwordField, "Leave empty for no encryption", true);
+      Ui.icon(Ui.Icon.LOCK, left + 14, this.passwordField.yPosition + 27, 9, Ui.DIM);
+      Ui.text(Ui.fit("Encrypts the accounts. You will need it to open them.", right - left - 160), left + 27, this.passwordField.yPosition + 28, Ui.DIM);
       super.drawScreen(i, j, f);
    }
 

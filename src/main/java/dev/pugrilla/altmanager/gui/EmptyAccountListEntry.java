@@ -1,8 +1,6 @@
 package dev.pugrilla.altmanager.gui;
 
-import dev.pugrilla.altmanager.util.ColorUtils;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiListExtended.IGuiListEntry;
 
 public final class EmptyAccountListEntry implements IGuiListEntry {
@@ -16,10 +14,8 @@ public final class EmptyAccountListEntry implements IGuiListEntry {
    }
 
    public void drawEntry(int index, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered) {
-      Minecraft minecraft = Minecraft.getMinecraft();
-      String text = minecraft.fontRendererObj.trimStringToWidth(this.message, width - 8);
-      minecraft.fontRendererObj
-         .drawStringWithShadow(text, x + width / 2.0F - minecraft.fontRendererObj.getStringWidth(text) / 2.0F - 2, y + height / 2.0F - 4, ColorUtils.TEXT_SECONDARY);
+      String text = Ui.fit(this.message, width - 16);
+      Ui.textCentered(text, x + width / 2.0F - 4, y + height / 2.0F - 4, Ui.DIM);
    }
 
    public boolean mousePressed(int i, int j, int k, int l, int i1, int j1) {

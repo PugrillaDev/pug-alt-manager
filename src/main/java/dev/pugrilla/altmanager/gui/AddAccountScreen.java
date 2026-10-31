@@ -13,7 +13,6 @@ import dev.pugrilla.altmanager.AltManager;
 import dev.pugrilla.altmanager.auth.MinecraftServicesApi;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 import dev.pugrilla.altmanager.util.AsyncTaskLock;
-import dev.pugrilla.altmanager.util.ColorUtils;
 import dev.pugrilla.altmanager.util.IOUtils;
 
 import com.google.gson.JsonObject;
@@ -71,6 +70,7 @@ public final class AddAccountScreen extends GuiScreen {
    }
 
    public void initGui() {
+      this.fontRendererObj = Ui.font();
       this.addControlButtons();
       this.setTextFields();
       this.addAccountTypeButtons();
@@ -78,13 +78,13 @@ public final class AddAccountScreen extends GuiScreen {
 
    private void addControlButtons() {
       this.buttonList.clear();
-      this.buttonList.add(this.createButton = new GuiButton(0, this.width / 2 - 100, 0, "Add account"));
-      this.buttonList.add(this.cancelButton = new GuiButton(1, this.width / 2 - 100, 0, "Cancel"));
-      this.buttonList.add(this.pasteButton = new GuiButton(2, 0, 0, 40, 20, "Paste"));
-      this.buttonList.add(this.browseButton = new GuiButton(2, 0, 0, 20, 20, "..."));
-      this.buttonList.add(this.randomButton = new GuiButton(3, 0, 0, 50, 20, "Random"));
-      this.buttonList.add(this.copyLinkButton = new GuiButton(4, 0, 0, 98, 20, "Copy link"));
-      this.buttonList.add(this.openLinkButton = new GuiButton(5, 0, 0, 98, 20, "Open in browser"));
+      this.buttonList.add(this.createButton = new UiButton(0, 0, 0, 120, 20, "Add account").primary().icon(Ui.Icon.PLUS));
+      this.buttonList.add(this.cancelButton = UiPage.backButton(1, this));
+      this.buttonList.add(this.pasteButton = new UiButton(2, 0, 0, 56, 20, "Paste"));
+      this.buttonList.add(this.browseButton = new UiButton(2, 0, 0, 56, 20, "Browse"));
+      this.buttonList.add(this.randomButton = new UiButton(3, 0, 0, 56, 20, "Random"));
+      this.buttonList.add(this.copyLinkButton = new UiButton(4, 0, 0, 56, 20, "Copy"));
+      this.buttonList.add(this.openLinkButton = new UiButton(5, 0, 0, 56, 20, "Open").primary());
    }
 
    private void setTextFields() {
@@ -101,13 +101,6 @@ public final class AddAccountScreen extends GuiScreen {
       }
 
       this.textFields = Arrays.asList(this.primaryField, this.secondaryField, this.tokenField);
-      this.primaryField.xPosition = this.secondaryField.xPosition = this.tokenField.xPosition = this.width / 2 - 100;
-      this.browseButton.xPosition = this.randomButton.xPosition = this.pasteButton.xPosition = this.primaryField.xPosition + this.primaryField.width + 6;
-      this.browseButton.yPosition = this.pasteButton.yPosition = this.primaryField.yPosition;
-      this.randomButton.yPosition = this.secondaryField.yPosition;
-      this.copyLinkButton.yPosition = this.openLinkButton.yPosition = this.secondaryField.yPosition + 24;
-      this.copyLinkButton.xPosition = this.createButton.xPosition;
-      this.openLinkButton.xPosition = this.copyLinkButton.xPosition + 102;
       this.setButtonsAndVisibility();
    }
 
@@ -468,22 +461,80 @@ public final class AddAccountScreen extends GuiScreen {
 
    private void addAccountTypeButtons() {
       this.accountTypeButtons.clear();
-      AccountType[] accountTypes = AccountType.values();
-      int gap = 14;
-      int total = Arrays.stream(accountTypes).mapToInt(type -> this.fontRendererObj.getStringWidth(type.getName()) + gap).sum() - gap;
-      int offset = 0;
-
-      for (AccountType accountType : accountTypes) {
-         int k = this.fontRendererObj.getStringWidth(accountType.getName());
-         this.accountTypeButtons.add(new AccountTypeButton(this, (int)(this.width / 2.0F - total / 2.0F + offset), 32, accountType));
-         offset += k + gap;
+      for (AccountType accountType : AccountType.values()) {
+         this.accountTypeButtons.add(new AccountTypeButton(this, 0, 0, accountType));
       }
+      this.layoutForm();
+   }
+
+   private static final int FORM_WIDTH = 460;
+   private static final int FIELD_PITCH = 40;
+   private int cardTop;
+   private int cardBottom;
+
+   /** Lays the form out as one card: method switcher, hint, labelled fields with inline helpers, then the submit button. */
+   private void layoutForm() {
+      int left = UiPage.left(this, FORM_WIDTH);
+      int right = left + UiPage.width(this, FORM_WIDTH);
+      this.cardTop = UiPage.CONTENT_TOP;
+      int inner = right - left - 28;
+      int segmentWidth = inner / Math.max(1, this.accountTypeButtons.size());
+      for (int i = 0; i < this.accountTypeButtons.size(); i++) {
+         this.accountTypeButtons.get(i).setBounds(left + 14 + i * segmentWidth + 2, this.cardTop + 16, segmentWidth - 4, 20);
+      }
+      AccountType type = this.getAccountType();
+      int y = this.cardTop + 92;
+      int fieldLeft = left + 14;
+      for (GuiTextField field : this.textFields) {
+         field.xPosition = fieldLeft;
+         field.width = inner;
+         field.height = 20;
+      }
+      // Primary row.
+      this.primaryField.yPosition = y;
+      if (type == AccountType.COOKIE) {
+         this.primaryField.width = inner - 62;
+         placeButton(this.browseButton, right - 14 - 56, y);
+      } else if (type == AccountType.BROWSER) {
+         this.primaryField.width = inner - 124;
+         placeButton(this.copyLinkButton, right - 14 - 118, y);
+         placeButton(this.openLinkButton, right - 14 - 56, y);
+      } else {
+         this.primaryField.width = inner - 62;
+         placeButton(this.pasteButton, right - 14 - 56, y);
+      }
+      y += FIELD_PITCH;
+      if (type != AccountType.COOKIE) {
+         this.secondaryField.yPosition = y;
+         if (type == AccountType.SESSION) {
+            this.secondaryField.width = inner - 62;
+            placeButton(this.randomButton, right - 14 - 56, y);
+         } else if (type == AccountType.BROWSER) {
+            this.secondaryField.width = inner - 62;
+            placeButton(this.pasteButton, right - 14 - 56, y);
+         }
+         y += FIELD_PITCH;
+      }
+      if (type == AccountType.SESSION) {
+         this.tokenField.yPosition = y;
+         y += FIELD_PITCH;
+      }
+      this.createButton.xPosition = right - 14 - this.createButton.width;
+      this.createButton.yPosition = y + 2;
+      this.cardBottom = y + 36;
+   }
+
+   private static void placeButton(GuiButton button, int x, int y) {
+      button.xPosition = x;
+      button.yPosition = y;
+      button.width = 56;
+      button.height = 20;
    }
 
    private String getPrimaryLabel() {
       switch (this.getAccountType()) {
          case COOKIE:
-            return "Cookie file(s) " + EnumChatFormatting.DARK_GRAY + "(Netscape text, ZIP or folder)";
+            return "Cookie files  \u00b7  Netscape text, ZIP or folder";
          case BROWSER:
             return "Microsoft sign-in link";
          case CREDENTIALS:
@@ -496,9 +547,10 @@ public final class AddAccountScreen extends GuiScreen {
    private String getSecondaryLabel() {
       switch (this.getAccountType()) {
          case BROWSER:
-            return "Refresh token " + EnumChatFormatting.DARK_GRAY + "(filled in after signing in, or paste one)";
+            return "Refresh token  \u00b7  filled in after you sign in";
          case SESSION:
-            return (AltManagerUtils.isUuid(this.secondaryField.getText().trim()) ? "" : EnumChatFormatting.RED) + "UUID";
+            String uuid = this.secondaryField.getText().trim();
+            return (uuid.isEmpty() || AltManagerUtils.isUuid(uuid) ? "" : EnumChatFormatting.RED) + "UUID";
          default:
             return "Password";
       }
@@ -518,32 +570,35 @@ public final class AddAccountScreen extends GuiScreen {
    }
 
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-      this.drawDefaultBackground();
-      this.drawCenteredString(this.fontRendererObj, "Add account to " + EnumChatFormatting.GRAY + this.repository.getName(), this.width / 2, 9, ColorUtils.TEXT_PRIMARY);
-      this.drawCenteredString(this.fontRendererObj, this.getHint(), this.width / 2, 20, ColorUtils.TEXT_SECONDARY);
-
-      for (AccountTypeButton AccountTypeButton : this.accountTypeButtons) {
-         AccountTypeButton.draw(mouseX, mouseY);
+      UiPage.chrome(this, this.repository.getName(), "Add account");
+      int left = UiPage.left(this, FORM_WIDTH);
+      int right = left + UiPage.width(this, FORM_WIDTH);
+      Ui.panel(left, this.cardTop, right, this.cardBottom);
+      Ui.rounded(left + 14, this.cardTop + 14, right - 14, this.cardTop + 38, 6, Ui.INSET);
+      for (AccountTypeButton button : this.accountTypeButtons) {
+         button.draw(mouseX, mouseY);
       }
+      java.util.List<String> hint = Ui.font().listFormattedStringToWidth(this.getHint(), right - left - 28);
+      float hintY = this.cardTop + 46;
+      for (String line : hint.subList(0, Math.min(2, hint.size()))) {
+         Ui.text(line, left + 14, hintY, Ui.DIM);
+         hintY += 10;
+      }
+      Ui.separator(left + 14, right - 14, this.cardTop + 70);
 
-      this.statusRenderer.draw(this.width / 2, 44);
-      this.drawString(this.fontRendererObj, this.getPrimaryLabel(), this.width / 2 - 100, this.primaryField.yPosition - 11, ColorUtils.LABEL);
-      this.primaryField.drawTextBox();
+      UiPage.label(this.getPrimaryLabel(), left + 14, this.primaryField.yPosition - 12);
+      Ui.field(this.primaryField, null);
       if (this.secondaryField.getVisible()) {
-         this.drawString(this.fontRendererObj, this.getSecondaryLabel(), this.width / 2 - 100, this.secondaryField.yPosition - 11, ColorUtils.LABEL);
-         if (this.getAccountType() == AccountType.CREDENTIALS || this.getAccountType() == AccountType.BROWSER) {
-            AltManagerUtils.drawPasswordField(this.secondaryField);
-         } else {
-            this.secondaryField.drawTextBox();
-         }
+         UiPage.label(this.getSecondaryLabel(), left + 14, this.secondaryField.yPosition - 12);
+         boolean secret = this.getAccountType() == AccountType.CREDENTIALS || this.getAccountType() == AccountType.BROWSER;
+         Ui.field(this.secondaryField, null, secret);
       }
-
       if (this.tokenField.getVisible()) {
-         this.drawString(this.fontRendererObj, "Access token", this.width / 2 - 100, this.tokenField.yPosition - 11, ColorUtils.LABEL);
-         AltManagerUtils.drawPasswordField(this.tokenField);
+         UiPage.label("Access token", left + 14, this.tokenField.yPosition - 12);
+         Ui.field(this.tokenField, null, true);
       }
-
       super.drawScreen(mouseX, mouseY, partialTicks);
+      this.statusRenderer.drawFooter(this.width / 2, this.cardBottom + 14, right - left);
    }
 
    public void updateScreen() {
@@ -628,14 +683,9 @@ public final class AddAccountScreen extends GuiScreen {
       this.createButton.enabled = !busy && valid;
       this.createButton.displayString = busy ? "Signing in..." : "Add account";
       this.cancelButton.enabled = !busy;
-      int y = this.height / 4 + 96;
-
-      while (this.isCollidingWithTextFields(y)) {
-         y += 4;
+      if (!this.accountTypeButtons.isEmpty()) {
+         this.layoutForm();
       }
-
-      this.createButton.yPosition = y;
-      this.cancelButton.yPosition = y + 24;
    }
 
    boolean isBusy() {

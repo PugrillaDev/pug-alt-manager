@@ -8,10 +8,10 @@ import dev.pugrilla.altmanager.auth.MinecraftServicesApi;
 import dev.pugrilla.altmanager.gui.AccountDoubleClickAction;
 import dev.pugrilla.altmanager.gui.AltManagerScreen;
 import dev.pugrilla.altmanager.gui.PlayerHeadRenderer;
+import dev.pugrilla.altmanager.gui.Ui;
 import dev.pugrilla.altmanager.network.BanCheckNetworkManager;
 import dev.pugrilla.altmanager.network.HypixelBanHandler;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
-import dev.pugrilla.altmanager.util.ColorUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -25,12 +25,9 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiListExtended.IGuiListEntry;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.network.NetHandlerLoginClient;
-import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.network.EnumConnectionState;
 import net.minecraft.network.handshake.client.C00Handshake;
 import net.minecraft.network.login.client.C00PacketLoginStart;
@@ -40,8 +37,6 @@ import net.minecraft.util.Session;
 public abstract class AbstractAccount implements IGuiListEntry {
    protected static final String UNINITIALIZED_USERNAME = "UninitAcc";
    protected static final UUID NIL_UUID = UUID.fromString("00000000-0000-0000-0000-000000000000");
-   private static final int HEAD_SIZE = 32;
-   private static final int TEXT_LEFT = HEAD_SIZE + 5;
    private final AccountType accountType;
    private final Object loginLock = new Object();
    private volatile String username;
@@ -245,82 +240,70 @@ public abstract class AbstractAccount implements IGuiListEntry {
    }
 
    public void drawEntry(int index, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered) {
-      Minecraft minecraft = Minecraft.getMinecraft();
-      FontRenderer font = minecraft.fontRendererObj;
       AltManager manager = this.repository.getAltManager();
       AltManagerScreen screen = manager.getMainScreen();
       SessionController sessions = manager.getSessionController();
       List<AbstractAccount> multiSelection = screen.getMultiSelectionAccounts();
       boolean checked = multiSelection.contains(this);
       boolean highlighted = this.repository.getSelectedAccount() == this && multiSelection.isEmpty();
-      boolean selected = checked || highlighted;
       boolean active = sessions.isActive(this);
       boolean busy = this.isInDoubleClick();
       SessionController.Status sessionStatus = sessions.getStatus(this);
       long now = System.currentTimeMillis();
 
-      GlStateManager.enableBlend();
-      int panel = selected ? ColorUtils.rgba(70, 72, 78, 205) : hovered ? ColorUtils.rgba(52, 54, 60, 190) : ColorUtils.rgba(38, 40, 44, 160);
-      int left = x - 1;
-      int right = x + width - 3;
-      Gui.drawRect(left, y - 1, right, y + height + 1, panel);
-      if (selected) {
-         Gui.drawRect(left, y - 1, right, y, ColorUtils.rgba(255, 255, 255, 40));
-         Gui.drawRect(left, y + height, right, y + height + 1, ColorUtils.rgba(0, 0, 0, 90));
-      }
-      if (active) {
-         Gui.drawRect(left, y - 1, left + 2, y + height + 1, ColorUtils.ACCENT);
-      } else if (checked) {
-         Gui.drawRect(left, y - 1, left + 2, y + height + 1, 0xFF6FB7FF);
+      float left = x - 4;
+      float right = x + width - 6;
+      float bottom = y + height;
+      Ui.row(left, y, right, bottom, hovered, highlighted || checked, active);
+      if (checked) {
+         Ui.outline(left, y, right, bottom, 4, Ui.ACCENT_DIM);
       }
 
-      int brightness = busy ? 150 : selected ? 255 : hovered ? 235 : 205;
-      int textX = x + TEXT_LEFT;
-
-      // Right column: type badge, optional ACTIVE badge, ban state.
-      int badgeRight = right - 4;
-      String typeLabel = this.accountType.getName().toUpperCase();
-      int typeBadgeWidth = this.drawBadge(screen, font, typeLabel, badgeRight, y + 2, ColorUtils.rgba(0, 0, 0, 90), ColorUtils.grayscaleWithAlpha(brightness - 40, 255));
-      badgeRight -= typeBadgeWidth + 3;
-      if (active) {
-         badgeRight -= this.drawBadge(screen, font, "ACTIVE", badgeRight, y + 2, 0xDC183D27, ColorUtils.SUCCESS) + 3;
-      }
+      // Right column: chips for the live session and the Hypixel ban state.
+      float chipRight = right - 8;
+      float chipTop = y + (height - 11) / 2.0F;
       long banExpiry = this.getBanExpiry();
       if (banExpiry != HypixelBanHandler.UNKNOWN) {
          String banText;
          int banColor;
          if (banExpiry == HypixelBanHandler.PERMANENT_BAN) {
-            banText = "Permanently banned";
-            banColor = ColorUtils.ERROR;
+            banText = "PERM BANNED";
+            banColor = Ui.DANGER;
          } else if (banExpiry > 0L && now < banExpiry) {
-            banText = "Banned " + AltManagerUtils.formatDurationShort(banExpiry - now);
-            banColor = ColorUtils.ERROR;
+            banText = "BANNED " + AltManagerUtils.formatDurationShort(banExpiry - now).toUpperCase();
+            banColor = Ui.DANGER;
          } else {
-            banText = "Unbanned";
-            banColor = ColorUtils.SUCCESS;
+            banText = "UNBANNED";
+            banColor = Ui.SUCCESS;
          }
-         screen.drawSmallStringWithShadow(banText, right - 4 - font.getStringWidth(banText) / 2.0F, y + height - 6, ColorUtils.withAlpha(banColor, brightness));
+         chipRight -= Ui.chip(banText, chipRight, chipTop, banColor, false) + 4;
+      }
+      if (active) {
+         chipRight -= Ui.chip("ACTIVE", chipRight, chipTop, Ui.ACCENT, true) + 4;
       }
 
-      // Left column: name, status / last use, creation.
-      int nameWidth = Math.max(0, badgeRight - textX - 4);
-      font.drawStringWithShadow(font.trimStringToWidth(this.username, nameWidth), textX, y + 3, ColorUtils.grayscale(brightness));
+      // Left column: head, name, then status or last use.
+      int headSize = 18;
+      int headX = (int)left + 11;
+      int headY = y + (height - headSize) / 2;
+      float textX = headX + headSize + 8;
+      float textWidth = Math.max(0, chipRight - textX - 4);
+      int nameColor = busy ? Ui.DIM : Ui.TEXT;
+      Ui.text(Ui.fit(this.username, textWidth), textX, y + 4, nameColor);
       String secondary;
       int secondaryColor;
       if (sessionStatus != null) {
          secondary = sessionStatus.getMessage();
-         secondaryColor = sessionStatus.isError() ? ColorUtils.ERROR : sessionStatus.isPending() ? ColorUtils.WARNING : ColorUtils.SUCCESS;
+         secondaryColor = sessionStatus.isError() ? Ui.DANGER : sessionStatus.isPending() ? Ui.WARNING : Ui.SUCCESS;
          if (hovered && sessionStatus.isError()) {
             screen.setRowStatusTooltip(secondary);
          }
       } else {
-         secondary = this.getLastUsed() == 0L ? "Never used" : "Used " + AltManagerUtils.formatRelativeTime(this.getLastUsed(), " ago");
-         secondaryColor = ColorUtils.grayscale(brightness - 60);
+         String used = this.getLastUsed() == 0L ? "never used" : "used " + AltManagerUtils.formatRelativeTime(this.getLastUsed(), " ago");
+         secondary = this.accountType.getName() + "  ·  " + used;
+         secondaryColor = Ui.DIM;
       }
-      int secondaryWidth = Math.max(0, right - 4 - textX);
-      font.drawStringWithShadow(font.trimStringToWidth(secondary, secondaryWidth), textX, y + 14, secondaryColor);
-      String creation = "Added " + this.getCreationTimeText();
-      screen.drawSmallStringWithShadow(creation, textX, y + height - 6, ColorUtils.grayscale(brightness - 90));
+      Ui.text(Ui.fit(secondary, textWidth), textX, y + 15, secondaryColor);
 
       long sinceLastRender = now - this.lastRenderTime;
       if (sinceLastRender >= 50L) {
@@ -338,19 +321,10 @@ public abstract class AbstractAccount implements IGuiListEntry {
 
       if (this.playerHead != null) {
          this.playerHead.ensureSkinDownloaded();
-         this.playerHead.drawHead(x, y, HEAD_SIZE);
+         this.playerHead.drawHead(headX, headY, headSize);
       } else {
-         PlayerHeadRenderer.drawFace(null, this.uuid, x, y, HEAD_SIZE);
+         PlayerHeadRenderer.drawFace(null, this.uuid, headX, headY, headSize);
       }
-   }
-
-   /** Draws a small right-aligned pill and returns its width. */
-   private int drawBadge(AltManagerScreen screen, FontRenderer font, String text, int rightEdge, int y, int background, int color) {
-      int textWidth = font.getStringWidth(text) / 2;
-      int badgeWidth = textWidth + 6;
-      Gui.drawRect(rightEdge - badgeWidth, y, rightEdge, y + 8, background);
-      screen.drawSmallStringWithShadow(text, rightEdge - badgeWidth + 3, y + 2, color);
-      return badgeWidth;
    }
 
    private String getCreationTimeText() {

@@ -53,10 +53,6 @@ public final class FileStorageManager implements StorageManager {
    private boolean showLoggedInUser = true;
    private boolean multiplayerButtonVisible = true;
    private volatile boolean autoRefreshSession = true;
-   private String clientStatusApiUrl = dev.pugrilla.altmanager.lunar.IntegrationApi.DEFAULT_CLIENT_STATUS_URL;
-   private String clientStatusApiKey = "";
-   private String lunarLockerApiUrl = dev.pugrilla.altmanager.lunar.IntegrationApi.DEFAULT_LUNAR_LOCKER_URL;
-   private String lunarLockerApiKey = "";
    private SkinVariant skinVariant = SkinVariant.CLASSIC;
    private AccountSortMode accountSortMode = AccountSortMode.values()[0];
    private String searchTerm = "";
@@ -265,12 +261,6 @@ public final class FileStorageManager implements StorageManager {
          this.multiplayerButtonVisible = datainputstream.readBoolean();
          this.showLoggedInUser = datainputstream.readBoolean();
          this.autoRefreshSession = datainputstream.available() == 0 || datainputstream.readBoolean();
-         if (datainputstream.available() > 0) {
-            this.clientStatusApiUrl = datainputstream.readUTF();
-            this.clientStatusApiKey = datainputstream.readUTF();
-            this.lunarLockerApiUrl = datainputstream.readUTF();
-            this.lunarLockerApiKey = datainputstream.readUTF();
-         }
       } catch (IllegalArgumentException | IndexOutOfBoundsException malformedData) {
          throw new IOException("Invalid value in account database", malformedData);
       }
@@ -432,10 +422,6 @@ public final class FileStorageManager implements StorageManager {
       dataoutputstream.writeBoolean(this.multiplayerButtonVisible);
       dataoutputstream.writeBoolean(this.showLoggedInUser);
       dataoutputstream.writeBoolean(this.autoRefreshSession);
-      dataoutputstream.writeUTF(this.clientStatusApiUrl);
-      dataoutputstream.writeUTF(this.clientStatusApiKey);
-      dataoutputstream.writeUTF(this.lunarLockerApiUrl);
-      dataoutputstream.writeUTF(this.lunarLockerApiKey);
       return bytearrayoutputstream.toByteArray();
    }
 
@@ -616,50 +602,6 @@ public final class FileStorageManager implements StorageManager {
    @Override
    public void setAutoRefreshSession(boolean flag) {
       this.autoRefreshSession = flag;
-      this.setAutoSaveRequired();
-   }
-
-   @Override
-   public String getClientStatusApiUrl() {
-      return this.clientStatusApiUrl;
-   }
-
-   @Override
-   public void setClientStatusApiUrl(String url) {
-      this.clientStatusApiUrl = url == null ? "" : url;
-      this.setAutoSaveRequired();
-   }
-
-   @Override
-   public String getClientStatusApiKey() {
-      return this.clientStatusApiKey;
-   }
-
-   @Override
-   public void setClientStatusApiKey(String key) {
-      this.clientStatusApiKey = key == null ? "" : key;
-      this.setAutoSaveRequired();
-   }
-
-   @Override
-   public String getLunarLockerApiUrl() {
-      return this.lunarLockerApiUrl;
-   }
-
-   @Override
-   public void setLunarLockerApiUrl(String url) {
-      this.lunarLockerApiUrl = url == null ? "" : url;
-      this.setAutoSaveRequired();
-   }
-
-   @Override
-   public String getLunarLockerApiKey() {
-      return this.lunarLockerApiKey;
-   }
-
-   @Override
-   public void setLunarLockerApiKey(String key) {
-      this.lunarLockerApiKey = key == null ? "" : key;
       this.setAutoSaveRequired();
    }
 

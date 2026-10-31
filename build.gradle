@@ -68,6 +68,12 @@ afterEvaluate {
             // runClient rebuilds the plain jar; reobfuscate it again so build/libs never holds a dev-named JAR.
             task.finalizedBy 'reobfJar'
             task.outputs.upToDateWhen { false }
+            if (project.hasProperty('smokeShots')) {
+                // Screenshot every step at a 1080p-like window: gradlew runClient -PsmokeTest -PsmokeShots=<dir>
+                task.systemProperty 'pugaltmanager.smoke.shots', file(project.property('smokeShots')).absolutePath
+                def size = (project.findProperty('smokeSize') ?: '1920x1010').toString().split('x')
+                task.args '--width', size[0], '--height', size[1]
+            }
         }
     }
 }

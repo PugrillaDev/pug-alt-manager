@@ -2,19 +2,15 @@ package dev.pugrilla.altmanager.account;
 
 import dev.pugrilla.altmanager.AltManager;
 import dev.pugrilla.altmanager.gui.AltManagerScreen;
+import dev.pugrilla.altmanager.gui.Ui;
 import dev.pugrilla.altmanager.storage.RepositoryEncryption;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
-import dev.pugrilla.altmanager.util.ColorUtils;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiListExtended.IGuiListEntry;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.util.EnumChatFormatting;
 
 public final class AccountRepository implements IGuiListEntry {
    private final AltManager altManager;
@@ -177,26 +173,24 @@ public final class AccountRepository implements IGuiListEntry {
    }
 
    public void drawEntry(int index, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered) {
-      Minecraft minecraft = Minecraft.getMinecraft();
       AltManagerScreen screen = this.altManager.getMainScreen();
       boolean selected = screen.getSelectedRepository() == this;
-      GlStateManager.enableBlend();
-      int panel = selected ? ColorUtils.rgba(70, 72, 78, 205) : hovered ? ColorUtils.rgba(52, 54, 60, 190) : ColorUtils.rgba(38, 40, 44, 160);
-      Gui.drawRect(x - 1, y - 1, x + width - 3, y + height + 1, panel);
-      if (selected) {
-         Gui.drawRect(x - 1, y - 1, x + 1, y + height + 1, 0xFF9DF3B5);
-      }
-      int brightness = selected ? 255 : hovered ? 230 : 200;
-      String title = this.name;
-      minecraft.fontRendererObj.drawStringWithShadow(title, x + width / 2.0F - minecraft.fontRendererObj.getStringWidth(title) / 2.0F, y + 3, ColorUtils.grayscale(brightness));
-      ArrayList<String> details = new ArrayList<>(3);
-      details.add(EnumChatFormatting.AQUA.toString() + this.getAccountCount() + EnumChatFormatting.RESET + " account" + (this.getAccountCount() == 1 ? "" : "s"));
-      details.add(this.lastAccessed == 0L ? "never opened" : "opened " + AltManagerUtils.formatRelativeTime(this.lastAccessed, " ago"));
+      float left = x - 4;
+      float right = x + width - 2;
+      Ui.row(left, y, right, y + height, hovered, selected, selected);
+      boolean locked = this.encryption.isEnabled() && !this.encryption.isDecrypted();
+      Ui.icon(this.encryption.isEnabled() ? (locked ? Ui.Icon.LOCK : Ui.Icon.UNLOCK) : Ui.Icon.FOLDER, left + 11, y + (height - 10) / 2.0F, 10,
+         locked ? Ui.WARNING : selected ? Ui.ACCENT : Ui.DIM);
+      float textX = left + 29;
+      float chipRight = right - 8;
       if (this.encryption.isEnabled()) {
-         details.add(this.encryption.isDecrypted() ? EnumChatFormatting.GREEN + "unlocked" : EnumChatFormatting.GOLD + "locked");
+         chipRight -= Ui.chip(locked ? "LOCKED" : "UNLOCKED", chipRight, y + (height - 11) / 2.0F, locked ? Ui.WARNING : Ui.DIM, false) + 4;
       }
-      String subtitle = String.join(EnumChatFormatting.DARK_GRAY + "  |  " + EnumChatFormatting.RESET, details);
-      minecraft.fontRendererObj.drawStringWithShadow(subtitle, x + width / 2.0F - minecraft.fontRendererObj.getStringWidth(subtitle) / 2.0F, y + 14, ColorUtils.grayscale(brightness - 50));
+      float textWidth = chipRight - textX - 4;
+      Ui.text(Ui.fit(this.name, textWidth), textX, y + 5, Ui.TEXT);
+      String accounts = this.getAccountCount() + " account" + (this.getAccountCount() == 1 ? "" : "s");
+      String opened = this.lastAccessed == 0L ? "never opened" : "opened " + AltManagerUtils.formatRelativeTime(this.lastAccessed, " ago");
+      Ui.text(Ui.fit(accounts + "  ·  " + opened, textWidth), textX, y + 16, Ui.DIM);
    }
 
    public boolean mousePressed(int i, int j, int k, int l, int i1, int j1) {

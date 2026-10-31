@@ -35,16 +35,17 @@ public final class CreateProfileScreen extends GuiScreen {
    }
 
    public void initGui() {
+      this.fontRendererObj = Ui.font();
       this.buttonList.clear();
       Keyboard.enableRepeatEvents(true);
-      this.usernameField = new GuiTextField(0, this.fontRendererObj, this.width / 2 - 100, 66, 200, 20);
+      int left = UiPage.left(this, 420);
+      int right = left + UiPage.width(this, 420);
+      int top = UiPage.CONTENT_TOP;
+      this.usernameField = new GuiTextField(0, this.fontRendererObj, left + 14, top + 58, right - left - 28, 20);
       this.usernameField.setMaxStringLength(16);
-      this.buttonList.add(this.createProfileButton = new GuiButton(2, this.width / 2 - 100, 90, "Create profile"));
+      this.buttonList.add(this.createProfileButton = new UiButton(2, right - 14 - 130, top + 92, 130, 20, "Create profile").primary());
       this.createProfileButton.enabled = false;
-      this.buttonList
-         .add(
-            this.backButton = new GuiButton(1, this.width / 2 - 100, this.height / 4 + 86 + 24, I18n.format("gui.back", new Object[0]))
-         );
+      this.buttonList.add(this.backButton = UiPage.backButton(1, this));
       super.initGui();
    }
 
@@ -59,12 +60,15 @@ public final class CreateProfileScreen extends GuiScreen {
    }
 
    public void drawScreen(int i, int j, float f) {
-      this.drawDefaultBackground();
-      this.drawCenteredString(this.fontRendererObj, "Create Profile", this.width / 2, 17, 16777215);
-      this.usernameField.drawTextBox();
-      this.drawString(this.fontRendererObj, "Username", this.width / 2 - 100, 54, 10526880);
-      this.statusRenderer.draw(this.width / 2, 42);
+      UiPage.chrome(this, null, "Create profile");
+      int left = UiPage.left(this, 420);
+      int right = left + UiPage.width(this, 420);
+      int top = UiPage.CONTENT_TOP;
+      UiPage.card(left, top, right, top + 126, "Choose a username", "This Microsoft account has no Minecraft profile yet.");
+      UiPage.label("Username", left + 14, this.usernameField.yPosition - 12);
+      Ui.field(this.usernameField, "3 to 16 letters, digits or _");
       super.drawScreen(i, j, f);
+      this.statusRenderer.drawFooter(this.width / 2, top + 140, right - left);
    }
 
    protected void mouseClicked(int i, int j, int k) throws IOException {

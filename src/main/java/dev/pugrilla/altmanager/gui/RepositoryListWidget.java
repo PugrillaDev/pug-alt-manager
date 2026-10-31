@@ -5,28 +5,27 @@ import dev.pugrilla.altmanager.AltManager;
 
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiListExtended;
 import net.minecraft.client.gui.GuiListExtended.IGuiListEntry;
 
-public final class RepositoryListWidget extends GuiListExtended {
+public final class RepositoryListWidget extends UiList {
    private final List<AccountRepository> repositories;
    private final AltManager altManager;
    private static final EmptyAccountListEntry NO_REPOSITORIES = new EmptyAccountListEntry("No repositories yet. Create one or import a file.");
 
    public RepositoryListWidget(Minecraft minecraft, AltManager altmanager) {
-      super(minecraft, 0, 0, 32, 0, 30);
+      super(minecraft, 0, 0, 32, 0, 32);
       this.repositories = altmanager.getStorageManager().getRepositories();
       this.altManager = altmanager;
    }
 
    @Override
    public int getListWidth() {
-      return AccountListWidget.listWidthFor(this.width);
+      return this.width - 12;
    }
 
    @Override
-   protected int getScrollBarX() {
-      return this.width / 2 + this.getListWidth() / 2 + 4;
+   protected int scrollBarX() {
+      return this.left + this.width - 7;
    }
 
    protected boolean isSelected(int i) {

@@ -8,8 +8,6 @@ import dev.pugrilla.altmanager.account.SessionAccount;
 import dev.pugrilla.altmanager.gui.AddAccountScreen;
 import dev.pugrilla.altmanager.gui.AltManagerScreen;
 import dev.pugrilla.altmanager.gui.CapesScreen;
-import dev.pugrilla.altmanager.gui.ClientStatusScreen;
-import dev.pugrilla.altmanager.gui.IntegrationsScreen;
 import dev.pugrilla.altmanager.gui.CreateRepositoryScreen;
 import dev.pugrilla.altmanager.gui.ManageRepositoryScreen;
 import dev.pugrilla.altmanager.gui.PreferencesScreen;
@@ -20,6 +18,7 @@ import dev.pugrilla.altmanager.network.HypixelBanHandler;
 import dev.pugrilla.altmanager.storage.FileStorageManager;
 import dev.pugrilla.altmanager.storage.RepositoryEncryption;
 
+import java.io.File;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -29,6 +28,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.util.ScreenShotHelper;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Loader;
@@ -97,6 +97,11 @@ public final class SmokeTestMod {
          }
          return;
       }
+      String shots = System.getProperty("pugaltmanager.smoke.shots");
+      if (shots != null && this.step > 0) {
+         new File(shots, "screenshots").mkdirs();
+         ScreenShotHelper.saveScreenshot(new File(shots), String.format("step-%02d.png", this.step), minecraft.displayWidth, minecraft.displayHeight, minecraft.getFramebuffer());
+      }
       if (this.step >= this.steps.size()) {
          LOGGER.info("SMOKE TEST PASSED ({} steps)", this.steps.size());
          minecraft.shutdown();
@@ -162,12 +167,6 @@ public final class SmokeTestMod {
       this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.bravo)));
       this.steps.add(() -> main.openChild(new SkinCustomizationScreen(main, this.charlie, this.manager)));
       this.steps.add(() -> main.openChild(new CapesScreen(this.manager, main, this.charlie)));
-      this.steps.add(() -> {
-         storage.setClientStatusApiKey("");
-         storage.setLunarLockerApiKey("");
-         main.openChild(new ClientStatusScreen(this.manager, main, this.alpha));
-      });
-      this.steps.add(() -> main.openChild(new IntegrationsScreen(this.manager, main)));
       for (AccountType type : AccountType.values()) {
          this.steps.add(() -> {
             storage.setSelectedAddAccountType(type);

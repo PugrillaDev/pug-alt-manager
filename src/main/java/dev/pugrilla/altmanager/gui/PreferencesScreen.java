@@ -1,23 +1,25 @@
 package dev.pugrilla.altmanager.gui;
 
 import dev.pugrilla.altmanager.AltManager;
-import dev.pugrilla.altmanager.util.ColorUtils;
+import dev.pugrilla.altmanager.storage.FileStorageManager;
 
 import java.io.IOException;
+import java.util.Arrays;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.util.EnumChatFormatting;
 import org.lwjgl.input.Keyboard;
 
+/** Settings page: toggles and choices as rows with descriptions, saved as soon as they change. */
 public final class PreferencesScreen extends GuiScreen {
+   private static final int WIDTH = 520;
    private final AltManager altManager;
    private final GuiScreen previousScreen;
-   private GuiButton doubleClickActionButton;
-   private GuiButton multiplayerVisibilityButton;
-   private GuiButton loggedInUserButton;
-   private GuiButton autoRefreshButton;
-   private GuiButton integrationsButton;
+   private UiRow doubleClickActionButton;
+   private UiRow multiplayerVisibilityButton;
+   private UiRow loggedInUserButton;
+   private UiRow autoRefreshButton;
    private GuiButton confirmButton;
+   private int generalTop;
 
    public PreferencesScreen(AltManager altmanager, GuiScreen guiscreen) {
       this.altManager = altmanager;
@@ -25,53 +27,36 @@ public final class PreferencesScreen extends GuiScreen {
    }
 
    public void initGui() {
+      this.fontRendererObj = Ui.font();
+      FileStorageManager storage = this.altManager.getStorageManager();
       this.buttonList.clear();
-      this.buttonList.add(this.confirmButton = new GuiButton(0, this.width / 2 - 100, this.height - 28, 200, 20, "Done"));
-      this.buttonList.add(this.doubleClickActionButton = new GuiButton(1, this.width / 2 - 110, 40, 220, 20, ""));
-      this.buttonList.add(this.multiplayerVisibilityButton = new GuiButton(2, this.width / 2 - 110, 64, 220, 20, ""));
-      this.buttonList.add(this.loggedInUserButton = new GuiButton(3, this.width / 2 - 110, 88, 220, 20, ""));
-      this.buttonList.add(this.autoRefreshButton = new GuiButton(4, this.width / 2 - 110, 112, 220, 20, ""));
-      this.buttonList.add(this.integrationsButton = new GuiButton(5, this.width / 2 - 110, 144, 220, 20, "Integrations..."));
-      this.setButtonText();
-      super.initGui();
+      this.buttonList.add(this.confirmButton = UiPage.backButton(0, this));
+      this.buttonList.add(this.doubleClickActionButton = new UiRow(1, "Double-click an account", "What happens when you double-click a row")
+         .withIcon(Ui.Icon.LOGIN).withValue(() -> storage.getAccountDoubleClickAction().getName()));
+      this.buttonList.add(this.autoRefreshButton = new UiRow(4, "Auto-refresh sessions", "Renew expired sessions before use and after an invalid-session kick")
+         .withIcon(Ui.Icon.SORT).withToggle(storage::isAutoRefreshSession));
+      this.buttonList.add(this.multiplayerVisibilityButton = new UiRow(2, "Multiplayer shortcuts", "Alt Manager buttons on the server list and disconnect screen")
+         .withIcon(Ui.Icon.ARROW_RIGHT).withToggle(storage::isMultiplayerButtonVisible));
+      this.buttonList.add(this.loggedInUserButton = new UiRow(3, "Show signed-in account", "Head and name in the corner of the title and server menus")
+         .withIcon(Ui.Icon.USER).withToggle(storage::isShowLoggedInUser));
+      int left = UiPage.left(this, WIDTH);
+      int right = left + UiPage.width(this, WIDTH);
+      this.generalTop = UiPage.CONTENT_TOP;
+      UiPage.stack(Arrays.asList(this.doubleClickActionButton, this.autoRefreshButton, this.multiplayerVisibilityButton, this.loggedInUserButton),
+         left, right, this.generalTop + UiPage.CARD_TITLE_WITH_DESCRIPTION);
    }
 
-   private void setButtonText() {
-      this.doubleClickActionButton.displayString = "Double-click action: "
-         + EnumChatFormatting.GRAY
-         + this.altManager.getStorageManager().getAccountDoubleClickAction().getName();
-      this.multiplayerVisibilityButton.displayString = "Multiplayer shortcuts: " + this.formatBooleanState(this.altManager.getStorageManager().isMultiplayerButtonVisible());
-      this.loggedInUserButton.displayString = "Show logged-in account: " + this.formatBooleanState(this.altManager.getStorageManager().isShowLoggedInUser());
-      this.autoRefreshButton.displayString = "Auto-refresh sessions: " + this.formatBooleanState(this.altManager.getStorageManager().isAutoRefreshSession());
-   }
-
-   private String formatBooleanState(boolean flag) {
-      return flag ? EnumChatFormatting.GREEN + "On" : EnumChatFormatting.RED + "Off";
-   }
-
-   public void drawScreen(int i, int j, float f) {
-      this.drawDefaultBackground();
-      this.drawCenteredString(this.fontRendererObj, "Preferences", this.width / 2, 9, ColorUtils.TEXT_PRIMARY);
-      this.drawCenteredString(this.fontRendererObj, "Changes are saved automatically.", this.width / 2, 20, ColorUtils.TEXT_SECONDARY);
-      this.altManager.getMainScreen().drawSmallStringWithShadow(
-         EnumChatFormatting.GRAY + AltManager.MOD_NAME + " " + AltManager.VERSION + "  |  Maintained by PugrillaDev. Not for sale.", 3.0F, this.height - 7, -1);
-      super.drawScreen(i, j, f);
+   public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+      UiPage.chrome(this, null, "Preferences");
+      int left = UiPage.left(this, WIDTH);
+      int right = left + UiPage.width(this, WIDTH);
+      UiPage.card(left, this.generalTop, right, this.generalTop + UiPage.cardHeight(true, 4), "General", "Changes are saved as soon as you make them.");
+      String footer = AltManager.MOD_NAME + " " + AltManager.VERSION + "  ·  Maintained by PugrillaDev. Not for sale.";
+      Ui.textCentered(footer, this.width / 2.0F, this.height - 16, Ui.DIM);
+      super.drawScreen(mouseX, mouseY, partialTicks);
       if (this.doubleClickActionButton.isMouseOver()) {
-         this.drawCreativeTabHoveringText(
-            "Double-clicking an account in the list will " + EnumChatFormatting.GRAY + this.altManager.getStorageManager().getAccountDoubleClickAction().getDescription() + ".", i, j);
-      } else if (this.loggedInUserButton.isMouseOver()) {
-         this.drawCreativeTabHoveringText("Shows the current account's head and name in the top right of the main menu, world list and server list.", i, j);
-      } else if (this.multiplayerVisibilityButton.isMouseOver()) {
-         this.drawCreativeTabHoveringText("Adds a Multiplayer button to the account manager and an Alt Manager button to the server list and disconnect screens.", i, j);
-      } else if (this.autoRefreshButton.isMouseOver()) {
-         this.drawCreativeTabHoveringText("Renews expired or rejected sessions automatically before using an account, and after an invalid-session disconnect.", i, j);
-      } else if (this.integrationsButton.isMouseOver()) {
-         this.drawCreativeTabHoveringText("URLs and keys for the client status API and the Lunar locker API used by the Clients screen.", i, j);
+         Ui.tooltip(this, "Double-clicking an account will " + this.altManager.getStorageManager().getAccountDoubleClickAction().getDescription() + ".", mouseX, mouseY);
       }
-   }
-
-   public void updateScreen() {
-      this.setButtonText();
    }
 
    protected void keyTyped(char c0, int i) throws IOException {
@@ -81,29 +66,19 @@ public final class PreferencesScreen extends GuiScreen {
    }
 
    protected void actionPerformed(GuiButton guibutton) throws IOException {
+      FileStorageManager storage = this.altManager.getStorageManager();
       if (guibutton == this.confirmButton) {
          this.mc.displayGuiScreen(this.previousScreen);
-      } else if (guibutton == this.integrationsButton) {
-         this.mc.displayGuiScreen(new IntegrationsScreen(this.altManager, this));
-      } else {
-         if (guibutton == this.doubleClickActionButton) {
-            this.altManager.getStorageManager().setAccountDoubleClickAction(this.altManager.getStorageManager().getAccountDoubleClickAction().next());
-         }
-
-         if (guibutton == this.multiplayerVisibilityButton) {
-            this.altManager.getStorageManager().setMultiplayerButtonVisible(!this.altManager.getStorageManager().isMultiplayerButtonVisible());
-         }
-
-         if (guibutton == this.loggedInUserButton) {
-            this.altManager.getStorageManager().setShowLoggedInUser(!this.altManager.getStorageManager().isShowLoggedInUser());
-         }
-
-         if (guibutton == this.autoRefreshButton) {
-            this.altManager.getStorageManager().setAutoRefreshSession(!this.altManager.getStorageManager().isAutoRefreshSession());
-         }
-
-         this.altManager.getStorageManager().setAutoSaveRequired();
-         this.setButtonText();
+         return;
+      } else if (guibutton == this.doubleClickActionButton) {
+         storage.setAccountDoubleClickAction(storage.getAccountDoubleClickAction().next());
+      } else if (guibutton == this.multiplayerVisibilityButton) {
+         storage.setMultiplayerButtonVisible(!storage.isMultiplayerButtonVisible());
+      } else if (guibutton == this.loggedInUserButton) {
+         storage.setShowLoggedInUser(!storage.isShowLoggedInUser());
+      } else if (guibutton == this.autoRefreshButton) {
+         storage.setAutoRefreshSession(!storage.isAutoRefreshSession());
       }
+      this.altManager.getStorageManager().setAutoSaveRequired();
    }
 }

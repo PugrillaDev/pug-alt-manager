@@ -29,7 +29,12 @@ import net.minecraft.util.EnumChatFormatting;
 import org.lwjgl.input.Keyboard;
 
 public final class SkinCustomizationScreen extends GuiScreen {
-   private static final int PREVIEW_SCALE = 2;
+   private static final int PREVIEW_SCALE = 4;
+   private static final int PAGE_WIDTH = 640;
+   private static final int PREVIEW_CARD = 200;
+   private int formLeft;
+   private int formBottom;
+   private final SkinViewer viewer = new SkinViewer();
    private final GuiScreen previousScreen;
    private final AbstractAccount account;
    private final AltManager altManager;
@@ -52,6 +57,7 @@ public final class SkinCustomizationScreen extends GuiScreen {
    }
 
    public void initGui() {
+      this.fontRendererObj = Ui.font();
       if (this.inputField == null) {
          this.inputField = new GuiTextField(0, this.fontRendererObj, 0, 0, 200, 20);
          this.inputField.setMaxStringLength(1000);
@@ -59,17 +65,31 @@ public final class SkinCustomizationScreen extends GuiScreen {
          this.inputField.setFocused(true);
       }
 
-      int center = this.width / 2;
-      this.inputField.yPosition = 112;
-      this.inputField.xPosition = center - 100;
       this.buttonList.clear();
-      int row = this.inputField.yPosition + 26;
-      this.buttonList.add(this.inputTypeButton = new GuiButton(5, center - 100, row, 98, 20, ""));
-      this.buttonList.add(this.variantButton = new GuiButton(4, center + 2, row, 98, 20, ""));
-      this.buttonList.add(this.updateButton = new GuiButton(1, center - 100, row + 24, 98, 20, "Upload skin"));
-      this.buttonList.add(this.randomButton = new GuiButton(0, center + 2, row + 24, 98, 20, "Random skin"));
-      this.buttonList.add(this.confirmButton = new GuiButton(2, center - 100, this.height - 28, 200, 20, "Back"));
-      this.buttonList.add(this.browseButton = new GuiButton(3, this.inputField.xPosition + this.inputField.width + 6, this.inputField.yPosition, 20, 20, "..."));
+      this.buttonList.add(this.confirmButton = UiPage.backButton(2, this));
+      this.buttonList.add(this.inputTypeButton = new UiRow(5, "Source", "Upload a PNG file or copy another player")
+         .withIcon(Ui.Icon.ARROW_RIGHT).withValue(() -> this.fileMode ? "PNG file" : "Player"));
+      this.buttonList.add(this.variantButton = new UiRow(4, "Arm model", "Classic arms are 4 pixels wide, slim are 3")
+         .withIcon(Ui.Icon.USER).withValue(() -> this.altManager.getStorageManager().getSkinVariant().getName()));
+      this.buttonList.add(this.updateButton = new UiButton(1, 0, 0, 110, 20, "Upload skin").primary());
+      this.buttonList.add(this.randomButton = new UiButton(0, 0, 0, 110, 20, "Random skin").ghost().icon(Ui.Icon.SORT));
+      this.buttonList.add(this.browseButton = new UiButton(3, 0, 0, 60, 20, "Browse"));
+      int left = UiPage.left(this, PAGE_WIDTH);
+      int right = left + UiPage.width(this, PAGE_WIDTH);
+      this.formLeft = left + PREVIEW_CARD + 10;
+      int top = UiPage.CONTENT_TOP;
+      int rowsBottom = UiPage.stack(java.util.Arrays.asList(this.inputTypeButton, this.variantButton), this.formLeft, right, top + UiPage.CARD_TITLE);
+      this.inputField.xPosition = this.formLeft + 14;
+      this.inputField.yPosition = rowsBottom + 24;
+      this.inputField.width = right - this.formLeft - 28 - 66;
+      this.inputField.height = 20;
+      this.browseButton.xPosition = right - 14 - 60;
+      this.browseButton.yPosition = this.inputField.yPosition;
+      this.updateButton.xPosition = right - 14 - 110;
+      this.updateButton.yPosition = this.inputField.yPosition + 34;
+      this.randomButton.xPosition = this.formLeft + 10;
+      this.randomButton.yPosition = this.updateButton.yPosition;
+      this.formBottom = this.updateButton.yPosition + 34;
       this.setButtonStates();
    }
 
@@ -98,24 +118,22 @@ public final class SkinCustomizationScreen extends GuiScreen {
    }
 
    public void drawScreen(int i, int j, float f) {
-      this.drawDefaultBackground();
-      int center = this.width / 2;
-      this.drawCenteredString(this.fontRendererObj, "Skin of " + EnumChatFormatting.GRAY + this.account.getUsername(), center, 9, ColorUtils.TEXT_PRIMARY);
+      UiPage.chrome(this, this.account.getUsername(), "Skin");
+      int left = UiPage.left(this, PAGE_WIDTH);
+      int right = left + UiPage.width(this, PAGE_WIDTH);
+      int top = UiPage.CONTENT_TOP;
+      int previewBottom = Math.min(this.height - 12, top + 230);
+      UiPage.card(left, top, left + PREVIEW_CARD, previewBottom, "Current skin", null);
       PlayerHeadCache.Textures textures = this.altManager.getPlayerHeadCache().getTextures(this.account.getUuid(), this.account.getUsername());
-      int previewWidth = PlayerSkinRenderer.frontWidth(PREVIEW_SCALE);
-      int previewHeight = PlayerSkinRenderer.frontHeight(PREVIEW_SCALE);
-      int previewX = center - previewWidth / 2;
-      int previewY = 24;
-      Gui.drawRect(previewX - 2, previewY - 2, previewX + previewWidth + 2, previewY + previewHeight + 2, ColorUtils.rgba(0, 0, 0, 90));
-      PlayerSkinRenderer.drawFront(textures.getSkin(), textures.isSlim(), previewX, previewY, PREVIEW_SCALE);
-      this.statusRenderer.draw(center, previewY + previewHeight + 6);
-      this.drawString(this.fontRendererObj, this.fileMode ? "Skin PNG file" : "Copy the skin of player", center - 100, this.inputField.yPosition - 11, ColorUtils.LABEL);
-      this.inputField.drawTextBox();
+      this.viewer.draw(left + 14, top + 30, left + PREVIEW_CARD - 14, previewBottom - 14, textures.getSkin(), textures.isSlim(),
+         SkinViewer.capeFor(textures, this.altManager.getCapeService().getOptifineCape(this.account.getUsername())), i, j);
+      UiPage.card(this.formLeft, top, right, this.formBottom, "Change skin", null);
+      UiPage.label(this.fileMode ? "Skin PNG file" : "Player name", this.inputField.xPosition, this.inputField.yPosition - 12);
+      Ui.field(this.inputField, this.fileMode ? "C:\\path\\to\\skin.png" : "Notch");
       super.drawScreen(i, j, f);
-      if (this.variantButton.isMouseOver()) {
-         this.drawCreativeTabHoveringText("Classic has 4 pixel wide arms, Slim has 3. Applies to uploaded files.", i, j);
-      } else if (this.randomButton.isMouseOver()) {
-         this.drawCreativeTabHoveringText("Applies a random skin from NovaSkin.", i, j);
+      this.statusRenderer.drawFooter(this.width / 2, this.height - 24, this.width - 40);
+      if (this.randomButton.isMouseOver()) {
+         Ui.tooltip(this, "Applies a random skin from NovaSkin.", i, j);
       }
    }
 
@@ -125,8 +143,16 @@ public final class SkinCustomizationScreen extends GuiScreen {
    }
 
    protected void mouseClicked(int i, int j, int k) throws IOException {
+      if (this.viewer.mouseClicked(i, j, k)) {
+         return;
+      }
       this.inputField.mouseClicked(i, j, k);
       super.mouseClicked(i, j, k);
+   }
+
+   protected void mouseReleased(int mouseX, int mouseY, int state) {
+      super.mouseReleased(mouseX, mouseY, state);
+      this.viewer.mouseReleased();
    }
 
    protected void actionPerformed(GuiButton guibutton) throws IOException {

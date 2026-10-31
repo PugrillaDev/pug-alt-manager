@@ -6,7 +6,6 @@ import dev.pugrilla.altmanager.account.LoginResult;
 import dev.pugrilla.altmanager.auth.MinecraftServicesApi;
 import dev.pugrilla.altmanager.skin.ProfileCape;
 import dev.pugrilla.altmanager.util.AsyncTaskLock;
-import dev.pugrilla.altmanager.util.ColorUtils;
 
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 import com.mojang.authlib.minecraft.MinecraftProfileTexture.Type;
@@ -30,10 +29,11 @@ import org.lwjgl.input.Keyboard;
  */
 public final class CapesScreen extends GuiScreen {
    private static final int CAPE_SCALE = 3;
-   private static final int CARD_WIDTH = 10 * CAPE_SCALE + 16;
-   private static final int CARD_HEIGHT = 16 * CAPE_SCALE + 26;
-   private static final int CARD_GAP = 8;
-   private static final int GRID_TOP = 46;
+   private static final int CARD_WIDTH = 80;
+   private static final int CARD_HEIGHT = 16 * CAPE_SCALE + 42;
+   private static final int CARD_GAP = 10;
+   private static final int PAGE_WIDTH = 760;
+   private static final int GRID_TOP = UiPage.CONTENT_TOP + UiPage.CARD_TITLE_WITH_DESCRIPTION + 6;
    private final AltManager altManager;
    private final GuiScreen previousScreen;
    private final AbstractAccount account;
@@ -56,11 +56,12 @@ public final class CapesScreen extends GuiScreen {
    }
 
    public void initGui() {
-      int center = this.width / 2;
+      this.fontRendererObj = Ui.font();
+      int right = UiPage.left(this, PAGE_WIDTH) + UiPage.width(this, PAGE_WIDTH);
       this.buttonList.clear();
-      this.buttonList.add(this.removeButton = new GuiButton(2, center - 100, this.height - 52, 200, 20, "Stop wearing a cape"));
-      this.buttonList.add(this.backButton = new GuiButton(0, center - 100, this.height - 28, 98, 20, "Back"));
-      this.buttonList.add(this.reloadButton = new GuiButton(1, center + 2, this.height - 28, 98, 20, "Reload"));
+      this.buttonList.add(this.backButton = UiPage.backButton(0, this));
+      this.buttonList.add(this.removeButton = new UiButton(2, right - 14 - 92 - 6 - 120, UiPage.CONTENT_TOP + 12, 120, 18, "Stop wearing a cape"));
+      this.buttonList.add(this.reloadButton = new UiButton(1, right - 14 - 92, UiPage.CONTENT_TOP + 12, 92, 18, "Reload").ghost().icon(Ui.Icon.SORT));
       if (!this.loadRequested) {
          this.loadRequested = true;
          this.load();
@@ -128,34 +129,36 @@ public final class CapesScreen extends GuiScreen {
    }
 
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-      this.drawDefaultBackground();
-      int center = this.width / 2;
-      this.drawCenteredString(this.fontRendererObj, "Capes of " + EnumChatFormatting.GRAY + this.account.getUsername(), center, 9, ColorUtils.TEXT_PRIMARY);
-      this.drawCenteredString(this.fontRendererObj, "Click a cape to wear it. Other players see the change after you rejoin a server.", center, 22, ColorUtils.TEXT_SECONDARY);
+      UiPage.chrome(this, this.account.getUsername(), "Capes");
+      int left = UiPage.left(this, PAGE_WIDTH);
+      int right = left + UiPage.width(this, PAGE_WIDTH);
+      int rows = this.capes.isEmpty() ? 1 : (this.capes.size() + this.columns() - 1) / this.columns();
+      int bottom = Math.min(this.height - 12, GRID_TOP + rows * (CARD_HEIGHT + CARD_GAP) + 8);
+      if (!this.loaded || this.loadError != null || this.capes.isEmpty()) {
+         bottom = GRID_TOP + 70;
+      }
+      UiPage.card(left, UiPage.CONTENT_TOP, right, bottom, "Owned capes", "Click one to wear it. Others see the change after you rejoin.");
+      int center = (left + right) / 2;
       if (!this.loaded) {
-         this.drawCenteredString(this.fontRendererObj, "Loading capes...", center, GRID_TOP + 20, ColorUtils.TEXT_MUTED);
+         Ui.textCentered("Loading capes\u2026", center, GRID_TOP + 24, Ui.DIM);
       } else if (this.loadError != null) {
-         this.drawCenteredString(this.fontRendererObj, this.loadError, center, GRID_TOP + 20, ColorUtils.ERROR);
+         Ui.textCentered(this.loadError, center, GRID_TOP + 24, Ui.DANGER);
       } else if (this.capes.isEmpty()) {
-         this.drawCenteredString(this.fontRendererObj, "This account owns no capes.", center, GRID_TOP + 20, ColorUtils.TEXT_MUTED);
+         Ui.textCentered("This account owns no capes.", center, GRID_TOP + 24, Ui.DIM);
       } else {
          this.drawCards(mouseX, mouseY);
       }
-      this.statusRenderer.draw(center, this.height - 64);
       super.drawScreen(mouseX, mouseY, partialTicks);
-      if (this.removeButton.isMouseOver() && this.removeButton.enabled) {
-         this.drawCreativeTabHoveringText("Unequips the active cape. The capes stay owned and can be worn again later.", mouseX, mouseY);
-      }
+      this.statusRenderer.drawFooter(this.width / 2, this.height - 24, this.width - 40);
    }
 
    private int columns() {
-      return Math.max(1, Math.min(this.capes.size(), (this.width - 20) / (CARD_WIDTH + CARD_GAP)));
+      int inner = UiPage.width(this, PAGE_WIDTH) - 28;
+      return Math.max(1, (inner + CARD_GAP) / (CARD_WIDTH + CARD_GAP));
    }
 
    private int cardX(int index) {
-      int columns = this.columns();
-      int gridWidth = columns * (CARD_WIDTH + CARD_GAP) - CARD_GAP;
-      return this.width / 2 - gridWidth / 2 + (index % columns) * (CARD_WIDTH + CARD_GAP);
+      return UiPage.left(this, PAGE_WIDTH) + 14 + (index % this.columns()) * (CARD_WIDTH + CARD_GAP);
    }
 
    private int cardY(int index) {
@@ -175,7 +178,7 @@ public final class CapesScreen extends GuiScreen {
 
    private void drawCards(int mouseX, int mouseY) {
       int hovered = this.cardAt(mouseX, mouseY);
-      int bottomLimit = this.height - 70;
+      int bottomLimit = this.height - 14;
       for (int i = 0; i < this.capes.size(); i++) {
          ProfileCape cape = this.capes.get(i);
          int x = this.cardX(i);
@@ -183,31 +186,24 @@ public final class CapesScreen extends GuiScreen {
          if (y + CARD_HEIGHT > bottomLimit) {
             break;
          }
-         int background = cape.isActive() ? ColorUtils.rgba(97, 201, 130, 40) : ColorUtils.rgba(0, 0, 0, hovered == i ? 140 : 90);
-         Gui.drawRect(x, y, x + CARD_WIDTH, y + CARD_HEIGHT, background);
-         if (cape.isActive() || hovered == i) {
-            int border = cape.isActive() ? ColorUtils.ACCENT : ColorUtils.rgba(255, 255, 255, 90);
-            Gui.drawRect(x, y, x + CARD_WIDTH, y + 1, border);
-            Gui.drawRect(x, y + CARD_HEIGHT - 1, x + CARD_WIDTH, y + CARD_HEIGHT, border);
-            Gui.drawRect(x, y, x + 1, y + CARD_HEIGHT, border);
-            Gui.drawRect(x + CARD_WIDTH - 1, y, x + CARD_WIDTH, y + CARD_HEIGHT, border);
+         boolean active = cape.isActive();
+         Ui.rounded(x, y, x + CARD_WIDTH, y + CARD_HEIGHT, 5, active ? Ui.SELECTED : hovered == i ? Ui.HOVER : Ui.INSET);
+         if (active) {
+            Ui.outline(x, y, x + CARD_WIDTH, y + CARD_HEIGHT, 4, 0x80B7A4F4);
          }
          int capeX = x + (CARD_WIDTH - 10 * CAPE_SCALE) / 2;
          ResourceLocation texture = this.textures.get(cape.getId());
          if (texture != null) {
-            PlayerSkinRenderer.drawCape(texture, capeX, y + 6, CAPE_SCALE);
+            PlayerSkinRenderer.drawCape(texture, capeX, y + 8, CAPE_SCALE);
          } else {
-            this.drawCenteredString(this.fontRendererObj, "...", x + CARD_WIDTH / 2, y + 6 + 8 * CAPE_SCALE - 4, ColorUtils.TEXT_MUTED);
+            Ui.textCentered("\u2026", x + CARD_WIDTH / 2.0F, y + 8 + 8 * CAPE_SCALE - 4, Ui.DIM);
          }
-         String alias = this.fontRendererObj.trimStringToWidth(cape.getAlias(), (CARD_WIDTH - 4) * 2);
-         AltManagerScreen main = this.altManager.getMainScreen();
-         float aliasWidth = this.fontRendererObj.getStringWidth(alias) / 2.0F;
-         main.drawSmallStringWithShadow(alias, x + CARD_WIDTH / 2.0F - aliasWidth, y + 6 + 16 * CAPE_SCALE + 4, ColorUtils.TEXT_PRIMARY);
-         String state = cape.isActive() ? "WEARING" : (hovered == i ? "click to wear" : "");
-         if (!state.isEmpty()) {
-            float stateWidth = this.fontRendererObj.getStringWidth(state) / 2.0F;
-            main.drawSmallStringWithShadow(state, x + CARD_WIDTH / 2.0F - stateWidth, y + 6 + 16 * CAPE_SCALE + 12,
-               cape.isActive() ? ColorUtils.ACCENT : ColorUtils.TEXT_SECONDARY);
+         Ui.textCentered(Ui.fit(cape.getAlias(), CARD_WIDTH - 8), x + CARD_WIDTH / 2.0F, y + 16 * CAPE_SCALE + 14, Ui.TEXT);
+         if (active) {
+            float chipWidth = Ui.width("WEARING") + 8;
+            Ui.chip("WEARING", x + (CARD_WIDTH + chipWidth) / 2.0F, y + 16 * CAPE_SCALE + 26, Ui.ACCENT, true);
+         } else if (hovered == i) {
+            Ui.textCentered("Click to wear", x + CARD_WIDTH / 2.0F, y + 16 * CAPE_SCALE + 27, Ui.MUTED);
          }
       }
    }

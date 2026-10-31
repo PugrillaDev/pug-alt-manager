@@ -20,18 +20,13 @@ A pasted access token is accepted on the Session tab when it looks like a JWT. T
 
 The session server only exposes the cape a profile is wearing, so the account row and preview show that one. The Capes screen reads `GET /minecraft/profile` with the account's token instead, which lists every owned cape with its id, alias, texture URL, and state. Wearing one is `PUT /minecraft/profile/capes/active` with the cape id; unequipping is `DELETE` on the same path. The head cache is invalidated a moment later so the preview follows. Cape textures are loaded through the skin manager, which only accepts `textures.minecraft.net` URLs.
 
-## Clients and cosmetics
+## Interface
 
-Two optional companion services feed the Clients screen; neither is contacted until a URL and key are entered under Preferences > Integrations.
-
-- The client status API (`GET {base}/client/{uuid}`, key in the `api-key` header, also sent as a bearer token so a self-hosted `lunar-status-api` works) reports Lunar, Badlion, Essential, and LabyMod detection for any UUID. Lunar entries include the default outfit's cosmetic ids, logo and Lunar+ colors, and badge id; Badlion entries include nametag badge ids. Detection is the last observation and can be cached for up to a day; the screen says so.
-- The Lunar locker API is the LunarWebsocket REST project (`GET {base}/user/{uuid}/profile`, `X-API-Key` plus `X-Minecraft-Access-Token`). It signs the account in to Lunar with its own token and returns rank, every owned and equipped cosmetic, outfits, and emote counts. Because the token leaves the machine, the Integrations screen warns to point it only at a server you run.
-
-Lunar sends cosmetic ids only. `assets/pugaltmanager/lunar-cosmetics.tsv` is a snapshot of the locker catalog (id, name, category) used to label them; unknown ids display as `Cosmetic #id`.
+Every screen draws through `gui/Ui`: Pugrilla's palette, anti-aliased rounded shapes from a nine-sliced mask texture, line icons rasterized per GUI scale, and the pug mark. Text uses Inter through `UiFont`, a `FontRenderer` subclass that rasterizes glyphs at the current GUI scale, so vanilla text fields and tooltips pick it up unchanged. Lists keep vanilla scrolling and hit-testing but clip rows with a scissor and draw their own scrollbar. Inter is bundled under the SIL Open Font License; the license text ships next to the font in `assets/pugaltmanager/fonts`.
 
 ## Not included
 
-A full 3D skin editor was judged out of scope for an account manager; the flat preview plus file upload, skin copying, and random skins cover the common cases. Feather has no detection provider in the client status API yet.
+A full 3D skin editor was judged out of scope for an account manager; the flat preview plus file upload, skin copying, and random skins cover the common cases.
 
 ## Verification
 

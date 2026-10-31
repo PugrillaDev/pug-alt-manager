@@ -3,27 +3,36 @@ package dev.pugrilla.altmanager.gui;
 import dev.pugrilla.altmanager.account.AbstractAccount;
 import dev.pugrilla.altmanager.account.AccountRepository;
 import dev.pugrilla.altmanager.AltManager;
+import dev.pugrilla.altmanager.skin.PlayerHeadCache;
 import dev.pugrilla.altmanager.storage.StorageManager;
-import dev.pugrilla.altmanager.util.AltManagerUtils;
-import dev.pugrilla.altmanager.util.ColorUtils;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiMultiplayer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
-import net.minecraft.client.gui.GuiYesNo;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
+/**
+ * The manager itself, laid out like the Pugrilla click GUI: a Repositories panel, the Accounts panel, a Details
+ * panel for the highlighted account, and a floating dock with the brand mark, search and actions. Narrow windows
+ * drop the side panels and move their actions into the dock.
+ */
 public final class AltManagerScreen extends GuiScreen {
-   private static final int LIST_TOP = 32;
-   private static final int LIST_BOTTOM_MARGIN = 78;
+   private static final int MARGIN = 12;
+   private static final int GAP = 8;
+   private static final int REPOS_WIDTH = 156;
+   private static final int DETAILS_WIDTH = 184;
+   private static final int DOCK_HEIGHT = 26;
+   private static final int REPO_ROW = 24;
    private final StorageManager storageManager;
    private final AltManager altManager;
    private AccountListWidget accountList;
@@ -50,6 +59,24 @@ public final class AltManagerScreen extends GuiScreen {
    private final List<AbstractAccount> multiSelectionAccounts = new ArrayList<>();
    private AbstractAccount selectionAnchor;
 
+   // Layout, recomputed whenever the screen size or visible actions change.
+   private boolean showRepos;
+   private boolean showDetails;
+   private int panelTop;
+   private int panelBottom;
+   private int reposLeft;
+   private int reposRight;
+   private int accountsLeft;
+   private int accountsRight;
+   private int detailsLeft;
+   private int detailsRight;
+   private int dockLeft;
+   private int dockRight;
+   private int dockTop;
+   private int searchLeft;
+   private int repoScroll;
+   private final SkinViewer detailsViewer = new SkinViewer();
+
    public AltManagerScreen(StorageManager StorageManager, AltManager altmanager) {
       this.storageManager = StorageManager;
       this.altManager = altmanager;
@@ -67,6 +94,7 @@ public final class AltManagerScreen extends GuiScreen {
    }
 
    public void initGui() {
+      this.fontRendererObj = Ui.font();
       if (this.accountList == null) {
          this.accountList = new AccountListWidget(this.mc, this.width, this.height, this.altManager.getStorageManager());
       }
@@ -102,47 +130,167 @@ public final class AltManagerScreen extends GuiScreen {
 
    private void resetButtons() {
       this.buttonList.clear();
-      int center = this.width / 2;
-      int bottomRow = this.height - 28;
-      int upperRow = this.height - 52;
-      this.buttonList.add(this.loginButton = new GuiButton(7, center - 154, bottomRow, 70, 20, "Login"));
-      this.buttonList.add(this.viewButton = new GuiButton(8, center - 74, bottomRow, 70, 20, "View"));
-      this.buttonList.add(this.addButton = new GuiButton(2, center + 4, bottomRow, 70, 20, "Add"));
-      this.buttonList.add(this.cancelButton = new GuiButton(0, center + 80, bottomRow, 75, 20, "Back"));
-      this.buttonList.add(this.manageRepositoryButton = new GuiButton(1, center - 154, upperRow, 110, 20, "Manage repository"));
-      this.buttonList.add(this.switchRepositoryButton = new GuiButton(6, center - 40, upperRow, 80, 20, ""));
-      this.buttonList.add(this.createRepositoryButton = new GuiButton(4, center + 44, upperRow, 110, 20, ""));
+      this.buttonList.add(this.loginButton = new UiButton(7, 0, 0, 10, 20, "Login").primary().icon(Ui.Icon.LOGIN));
+      this.buttonList.add(this.viewButton = new UiButton(8, 0, 0, 10, 18, "Edit"));
+      this.buttonList.add(this.moveSelectedButton = new UiButton(14, 0, 0, 10, 18, "Move"));
+      this.buttonList.add(this.deleteSelectedButton = new UiButton(13, 0, 0, 10, 18, "Delete").danger());
+      this.buttonList.add(this.addButton = new UiButton(2, 0, 0, 10, 18, "Add").ghost().icon(Ui.Icon.PLUS));
+      this.buttonList.add(this.preferencesButton = new UiButton(9, 0, 0, 10, 18, "Settings").ghost().icon(Ui.Icon.SLIDERS));
+      this.buttonList.add(this.lockButton = new UiButton(15, 0, 0, 10, 18, "Lock").ghost().icon(Ui.Icon.LOCK));
+      this.buttonList.add(this.multiplayerButton = new UiButton(10, 0, 0, 10, 18, "Multiplayer").ghost());
+      this.buttonList.add(this.switchRepositoryButton = new UiButton(6, 0, 0, 10, 18, "Repositories").ghost().icon(Ui.Icon.FOLDER));
+      this.buttonList.add(this.cancelButton = new UiButton(0, 0, 0, 18, 18, "").ghost().icon(Ui.Icon.CLOSE));
+      this.buttonList.add(this.manageRepositoryButton = new UiButton(1, 0, 0, 10, 18, "Manage").ghost().icon(Ui.Icon.SLIDERS));
+      this.buttonList.add(this.createRepositoryButton = new UiButton(4, 0, 0, 10, 18, "New").ghost().icon(Ui.Icon.PLUS));
+      this.buttonList.add(this.sortButton = new UiButton(12, 0, 0, 10, 16, "").ghost().icon(Ui.Icon.SORT));
+      this.buttonList.add(this.unlockButton = new UiButton(11, 0, 0, 180, 18, "Unlock").primary().icon(Ui.Icon.UNLOCK));
       if (this.passwordField == null) {
-         this.passwordField = new GuiTextField(0, this.fontRendererObj, 0, 0, 200, 20);
+         this.passwordField = new GuiTextField(0, Ui.font(), 0, 0, 180, 18);
          this.passwordField.setMaxStringLength(128);
       }
 
       if (this.searchField == null) {
-         this.searchField = new GuiTextField(1, this.fontRendererObj, 0, 0, 110, 20);
+         this.searchField = new GuiTextField(1, Ui.font(), 0, 0, 150, 16);
          this.searchField.setMaxStringLength(32);
          this.searchField.setFocused(false);
          this.searchField.setText(this.altManager.getStorageManager().getSearchTerm());
       }
-
-      this.buttonList.add(this.unlockButton = new GuiButton(11, center - 55, 86, 110, 20, "Unlock"));
-      this.passwordField.xPosition = center - 100;
-      this.passwordField.yPosition = this.unlockButton.yPosition - 25;
-      this.searchField.xPosition = this.width - 4 - this.searchField.width;
-      this.searchField.yPosition = 4;
-      this.buttonList.add(this.preferencesButton = new GuiButton(9, 3, 4, 90, 20, "Preferences"));
-      this.buttonList.add(this.lockButton = new GuiButton(15, 96, 4, 50, 20, "Lock"));
-      this.buttonList.add(this.deleteSelectedButton = new GuiButton(13, 3, 4, 60, 20, EnumChatFormatting.RED + "Delete"));
-      this.buttonList.add(this.moveSelectedButton = new GuiButton(14, 66, 4, 50, 20, "Move"));
-      this.buttonList.add(this.multiplayerButton = new GuiButton(10, this.width - 108, bottomRow, 100, 20, I18n.format("menu.multiplayer", new Object[0])));
-      this.buttonList.add(this.sortButton = new GuiButton(12, 8, bottomRow, 130, 20, ""));
-      this.accountList.setDimensions(this.width, this.height, LIST_TOP, this.height - LIST_BOTTOM_MARGIN);
       this.setButtonText();
       this.setButtonEnabledStatus();
+      this.layout();
+   }
+
+   private void layout() {
+      this.showRepos = this.width >= 500;
+      this.showDetails = this.width >= 680;
+      int contentWidth = Math.min(this.width - MARGIN * 2, 1040);
+      int contentLeft = (this.width - contentWidth) / 2;
+      int contentRight = contentLeft + contentWidth;
+      this.dockTop = this.height - MARGIN - DOCK_HEIGHT;
+      this.panelTop = MARGIN;
+      this.panelBottom = this.dockTop - 10;
+      this.reposLeft = contentLeft;
+      this.reposRight = this.showRepos ? contentLeft + REPOS_WIDTH : contentLeft;
+      this.detailsRight = contentRight;
+      this.detailsLeft = this.showDetails ? contentRight - DETAILS_WIDTH : contentRight;
+      this.accountsLeft = this.showRepos ? this.reposRight + GAP : contentLeft;
+      this.accountsRight = this.showDetails ? this.detailsLeft - GAP : contentRight;
+      this.accountList.setArea(this.accountsLeft + 2, this.panelTop + Ui.PANEL_HEADER + 2, this.accountsRight - 2, this.panelBottom - 4, this.height);
+
+      // Repositories panel footer.
+      int half = (REPOS_WIDTH - 20) / 2;
+      place(this.createRepositoryButton, this.reposLeft + 8, this.panelBottom - 26, half, 18, this.showRepos);
+      place(this.manageRepositoryButton, this.reposLeft + 12 + half, this.panelBottom - 26, half, 18, this.showRepos);
+      boolean noRepositories = this.storageManager.getRepositoryCount() == 0;
+      if (noRepositories) {
+         int center = (this.accountsLeft + this.accountsRight) / 2;
+         place(this.createRepositoryButton, center - 70, (this.panelTop + this.panelBottom) / 2 + 6, 140, 20, true);
+         ((UiButton)this.createRepositoryButton).style(UiButton.Style.PRIMARY);
+         this.createRepositoryButton.displayString = "Create repository";
+      } else {
+         ((UiButton)this.createRepositoryButton).style(UiButton.Style.GHOST);
+         this.createRepositoryButton.displayString = "New";
+      }
+
+      // Accounts panel: sort control in the header, unlock form in the body.
+      String sortLabel = this.storageManager.getAccountSortMode().getName();
+      int sortWidth = (int)Ui.width(sortLabel) + 26;
+      place(this.sortButton, this.accountsRight - 6 - sortWidth, this.panelTop + 4, sortWidth, 16, this.sortButton.visible);
+      int formCenter = (this.accountsLeft + this.accountsRight) / 2;
+      int formTop = (this.panelTop + this.panelBottom) / 2 - 6;
+      this.passwordField.xPosition = formCenter - 90;
+      this.passwordField.yPosition = formTop;
+      place(this.unlockButton, formCenter - 90, formTop + 24, 180, 18, this.unlockButton.visible);
+
+      // Details panel actions.
+      int inner = DETAILS_WIDTH - 20;
+      int third = (inner - 8) / 3;
+      int actionsTop = this.panelBottom - 26;
+      boolean multi = this.hasMultiSelection();
+      boolean details = this.showDetails && this.detailsAccount() != null;
+      place(this.loginButton, this.detailsLeft + 10, actionsTop - 26, inner, 20, details && !multi);
+      if (multi) {
+         int halfInner = (inner - 4) / 2;
+         place(this.moveSelectedButton, this.detailsLeft + 10, actionsTop, halfInner, 18, this.showDetails);
+         place(this.deleteSelectedButton, this.detailsLeft + 14 + halfInner, actionsTop, halfInner, 18, this.showDetails);
+         this.viewButton.visible = false;
+      } else {
+         place(this.viewButton, this.detailsLeft + 10, actionsTop, third, 18, details);
+         place(this.moveSelectedButton, this.detailsLeft + 14 + third, actionsTop, third, 18, details);
+         place(this.deleteSelectedButton, this.detailsLeft + 18 + third * 2, actionsTop, third, 18, details);
+      }
+
+      this.layoutDock(multi);
+   }
+
+   private void layoutDock(boolean multi) {
+      List<GuiButton> dock = new ArrayList<>();
+      AccountRepository repository = this.getSelectedRepository();
+      boolean unlocked = repository != null && repository.getEncryption().isDecrypted();
+      if (!this.showRepos) {
+         dock.add(this.switchRepositoryButton);
+      }
+      if (!this.showDetails && unlocked) {
+         dock.add(this.loginButton);
+         dock.add(this.viewButton);
+         if (multi) {
+            dock.add(this.moveSelectedButton);
+            dock.add(this.deleteSelectedButton);
+         }
+      }
+      dock.add(this.addButton);
+      dock.add(this.preferencesButton);
+      if (this.lockButton.visible) {
+         dock.add(this.lockButton);
+      }
+      if (this.altManager.getStorageManager().isMultiplayerButtonVisible()) {
+         dock.add(this.multiplayerButton);
+      }
+      this.switchRepositoryButton.visible = !this.showRepos;
+      this.multiplayerButton.visible = this.altManager.getStorageManager().isMultiplayerButtonVisible();
+
+      int searchWidth = this.searchField.getVisible() ? Math.min(160, Math.max(90, this.width / 6)) : 0;
+      int width = 8 + 18 + 8 + (searchWidth > 0 ? searchWidth + 8 : 0) + 9;
+      for (GuiButton button : dock) {
+         button.width = buttonWidth(button);
+         width += button.width + 2;
+      }
+      width += 9 + 18 + 4;
+      this.dockLeft = (this.width - width) / 2;
+      this.dockRight = this.dockLeft + width;
+      int x = this.dockLeft + 8 + 18 + 8;
+      this.searchLeft = x;
+      int y = this.dockTop + (DOCK_HEIGHT - 16) / 2;
+      this.searchField.xPosition = x;
+      this.searchField.yPosition = y;
+      this.searchField.width = Math.max(1, searchWidth);
+      x += searchWidth > 0 ? searchWidth + 8 : 0;
+      x += 9;
+      for (GuiButton button : dock) {
+         button.xPosition = x;
+         button.yPosition = this.dockTop + (DOCK_HEIGHT - 18) / 2;
+         button.height = 18;
+         button.visible = true;
+         x += button.width + 2;
+      }
+      x += 9;
+      place(this.cancelButton, x, this.dockTop + (DOCK_HEIGHT - 18) / 2, 18, 18, true);
+   }
+
+   private static int buttonWidth(GuiButton button) {
+      boolean icon = button instanceof UiButton;
+      return (int)Ui.width(button.displayString) + (icon ? 25 : 14);
+   }
+
+   private static void place(GuiButton button, int x, int y, int width, int height, boolean visible) {
+      button.xPosition = x;
+      button.yPosition = y;
+      button.width = width;
+      button.height = height;
+      button.visible = visible;
    }
 
    private void setButtonText() {
-      this.createRepositoryButton.displayString = (this.storageManager.getRepositoryCount() == 0 ? EnumChatFormatting.UNDERLINE : "") + "Create repository";
-      this.switchRepositoryButton.displayString = String.format("Switch %s(%d)", EnumChatFormatting.GRAY, this.storageManager.getRepositoryCount());
       AccountRepository repository = this.getSelectedRepository();
       boolean locked = repository != null && !repository.getEncryption().isDecrypted();
       this.passwordField.setVisible(locked);
@@ -152,12 +300,11 @@ public final class AltManagerScreen extends GuiScreen {
       }
 
       this.searchField.setVisible(!locked && repository != null);
-      this.sortButton.displayString = "Sort: " + EnumChatFormatting.GRAY + this.altManager.getStorageManager().getAccountSortMode().getName();
+      this.sortButton.displayString = this.altManager.getStorageManager().getAccountSortMode().getName();
       boolean multi = this.hasMultiSelection();
-      this.preferencesButton.visible = !multi;
-      this.lockButton.visible = !multi && repository != null && repository.getEncryption().isEnabled() && repository.getEncryption().isDecrypted();
-      this.moveSelectedButton.visible = multi;
-      this.deleteSelectedButton.visible = multi;
+      this.lockButton.visible = repository != null && repository.getEncryption().isEnabled() && repository.getEncryption().isDecrypted();
+      this.moveSelectedButton.displayString = "Move";
+      this.deleteSelectedButton.displayString = multi ? "Delete " + this.multiSelectionAccounts.size() : "Delete";
    }
 
    protected void actionPerformed(GuiButton guibutton) throws IOException {
@@ -260,7 +407,7 @@ public final class AltManagerScreen extends GuiScreen {
       String subject = targets.size() == 1
          ? "account " + EnumChatFormatting.GRAY + targets.get(0).getUsername() + EnumChatFormatting.RESET
          : EnumChatFormatting.GRAY + String.valueOf(targets.size()) + EnumChatFormatting.RESET + " accounts";
-      this.openChild(new GuiYesNo((confirmed, id) -> {
+      this.openChild(new ConfirmScreen((confirmed, id) -> {
          if (confirmed) {
             for (AbstractAccount account : targets) {
                AccountRepository owner = account.getRepository();
@@ -329,43 +476,38 @@ public final class AltManagerScreen extends GuiScreen {
       boolean unlocked = repository != null && repository.getEncryption().isDecrypted();
       AbstractAccount account = this.storageManager.getSelectedAccount();
       boolean switching = account != null && this.altManager.getSessionController().isSwitching(account);
+      boolean hasTarget = unlocked && (account != null || this.hasMultiSelection());
       this.loginButton.enabled = unlocked && account != null && !switching;
       this.loginButton.displayString = switching ? "Working..." : "Login";
       this.viewButton.enabled = unlocked && account != null;
+      this.moveSelectedButton.enabled = hasTarget && this.storageManager.getRepositoryCount() > 1;
+      this.deleteSelectedButton.enabled = hasTarget;
       this.addButton.enabled = unlocked;
       this.manageRepositoryButton.enabled = repository != null;
-      this.multiplayerButton.visible = this.altManager.getStorageManager().isMultiplayerButtonVisible()
-         && this.multiplayerButton.xPosition > this.cancelButton.xPosition + this.cancelButton.width + 4;
-      this.sortButton.visible = this.sortButton.xPosition + this.sortButton.width < this.loginButton.xPosition - 4 && unlocked;
+      this.sortButton.visible = unlocked;
    }
 
+   /** Kept for screens that still draw the classic centered heading. */
    public void drawAccountManagerHeader(String title, int screenWidth) {
-      this.drawCenteredString(this.fontRendererObj, title, screenWidth / 2, 9, ColorUtils.TEXT_PRIMARY);
+      Ui.textCentered(title, screenWidth / 2.0F, 9, Ui.TEXT);
       String subtitle;
       AccountRepository repository = this.getSelectedRepository();
       if (repository == null) {
-         subtitle = EnumChatFormatting.RED + "No repository selected";
+         subtitle = "No repository selected";
       } else {
          int total = repository.getAccountCount();
          int shown = repository.getEncryption().isDecrypted() ? repository.getViewingAccountList().size() : total;
-         String count = shown == total ? String.valueOf(total) : shown + "/" + total;
-         subtitle = repository.getName() + EnumChatFormatting.GRAY + " (" + count + ")";
+         subtitle = repository.getName() + " (" + (shown == total ? String.valueOf(total) : shown + "/" + total) + ")";
       }
-      this.drawCenteredString(this.fontRendererObj, subtitle, screenWidth / 2, 20, ColorUtils.TEXT_SECONDARY);
+      Ui.textCentered(subtitle, screenWidth / 2.0F, 20, Ui.DIM);
    }
 
    public int drawSmallStringWithShadow(String s, float f, float f1, int i) {
       GlStateManager.pushMatrix();
       GlStateManager.scale(0.5F, 0.5F, 0.5F);
-      int j = net.minecraft.client.Minecraft.getMinecraft().fontRendererObj.drawStringWithShadow(s, f * 2.0F, f1 * 2.0F, i);
+      int j = Ui.font().drawString(s, f * 2.0F, f1 * 2.0F, i, false);
       GlStateManager.popMatrix();
       return j;
-   }
-
-   private void drawMultiSelection() {
-      String text = "Selected " + EnumChatFormatting.WHITE + this.multiSelectionAccounts.size() + EnumChatFormatting.RESET
-         + " account" + (this.multiSelectionAccounts.size() == 1 ? "" : "s") + EnumChatFormatting.DARK_GRAY + "  (Esc clears)";
-      this.drawSmallStringWithShadow(text, 4.0F, 26.0F, ColorUtils.TEXT_SECONDARY);
    }
 
    private boolean hasMultiSelection() {
@@ -382,36 +524,216 @@ public final class AltManagerScreen extends GuiScreen {
       }
    }
 
+   private AbstractAccount detailsAccount() {
+      AccountRepository repository = this.getSelectedRepository();
+      if (repository == null || !repository.getEncryption().isDecrypted()) {
+         return null;
+      }
+      return repository.getSelectedAccount();
+   }
+
+   // ---------------------------------------------------------------- drawing
+
+   private int lastMouseX;
+   private int lastMouseY;
+
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-      super.drawDefaultBackground();
+      this.lastMouseX = mouseX;
+      this.lastMouseY = mouseY;
+      this.layout();
+      Ui.background(this);
       this.rowStatusTooltip = null;
-      this.accountList.drawScreen(mouseX, mouseY, partialTicks);
-      this.drawAccountManagerHeader("Pug Alt Manager", this.width);
-      this.statusRenderer.drawFooter(this.width / 2, this.height - 70, this.width - 16);
-      this.drawSearchField();
-      AltManagerUtils.drawPasswordField(this.passwordField);
-      if (this.hasMultiSelection()) {
-         this.drawMultiSelection();
+      if (this.showRepos) {
+         this.drawRepositories(mouseX, mouseY);
       }
-
-      if (this.passwordField.getVisible()) {
-         AccountRepository repository = this.getSelectedRepository();
-         if (repository != null) {
-            this.drawCenteredString(this.fontRendererObj, "This repository is protected with a password.", this.width / 2, this.passwordField.yPosition - 16, ColorUtils.TEXT_SECONDARY);
-         }
+      this.drawAccounts(mouseX, mouseY, partialTicks);
+      if (this.showDetails) {
+         this.drawDetails();
       }
-
+      this.drawDock();
+      this.statusRenderer.drawFooter((this.accountsLeft + this.accountsRight) / 2, this.panelBottom - 22, this.accountsRight - this.accountsLeft - 20);
       super.drawScreen(mouseX, mouseY, partialTicks);
       if (this.rowStatusTooltip != null) {
-         this.drawHoveringText(this.fontRendererObj.listFormattedStringToWidth(this.rowStatusTooltip, Math.max(120, this.width / 2)), mouseX, mouseY);
+         Ui.tooltip(Ui.font().listFormattedStringToWidth(this.rowStatusTooltip, Math.max(120, this.width / 3)), mouseX, mouseY, this.width, this.height);
       }
    }
 
-   private void drawSearchField() {
-      this.searchField.drawTextBox();
-      if (this.searchField.getVisible() && this.searchField.getText().isEmpty() && !this.searchField.isFocused()) {
-         this.fontRendererObj.drawStringWithShadow("Search...", this.searchField.xPosition + 4, this.searchField.yPosition + 6, ColorUtils.TEXT_MUTED);
+   private void drawRepositories(int mouseX, int mouseY) {
+      List<AccountRepository> repositories = this.storageManager.getRepositories();
+      Ui.panel(this.reposLeft, this.panelTop, this.reposRight, this.panelBottom);
+      Ui.panelHeader(this.reposLeft, this.panelTop, this.reposRight, Ui.Icon.FOLDER, "Repositories", String.valueOf(repositories.size()));
+      Ui.separator(this.reposLeft + 8, this.reposRight - 8, this.panelBottom - 33);
+      int top = this.repoListTop();
+      int bottom = this.repoListBottom();
+      this.repoScroll = Math.max(0, Math.min(this.repoScroll, Math.max(0, repositories.size() * REPO_ROW - (bottom - top))));
+      if (repositories.isEmpty()) {
+         Ui.text("No repositories yet", this.reposLeft + 12, top + 6, Ui.DIM);
+         return;
       }
+      Ui.scissor(this.reposLeft, top, this.reposRight, bottom);
+      AccountRepository selected = this.getSelectedRepository();
+      int hovered = this.repoIndexAt(mouseX, mouseY);
+      for (int i = 0; i < repositories.size(); i++) {
+         AccountRepository repository = repositories.get(i);
+         float y = top + i * REPO_ROW - this.repoScroll;
+         if (y + REPO_ROW < top || y > bottom) {
+            continue;
+         }
+         float left = this.reposLeft + 6;
+         float right = this.reposRight - 6;
+         boolean isSelected = repository == selected;
+         Ui.row(left, y, right, y + REPO_ROW - 2, hovered == i, isSelected, isSelected);
+         boolean encrypted = repository.getEncryption().isEnabled();
+         boolean locked = encrypted && !repository.getEncryption().isDecrypted();
+         if (locked) {
+            Ui.icon(Ui.Icon.LOCK, right - 16, y + 6, 10, Ui.WARNING);
+         }
+         String count = locked ? "" : String.valueOf(repository.getAccountCount());
+         float countWidth = Ui.width(count);
+         if (!locked) {
+            Ui.textRight(count, right - 8, y + 7, Ui.DIM);
+         }
+         float nameRight = right - 8 - (locked ? 14 : countWidth) - 6;
+         Ui.text(Ui.fit(repository.getName(), nameRight - left - 12), left + 11, y + 7, isSelected ? Ui.TEXT : Ui.MUTED);
+      }
+      Ui.endScissor();
+      int content = repositories.size() * REPO_ROW;
+      Ui.scrollbar(this.reposRight - 5, top + 2, bottom - 2, content, this.repoScroll, content - (bottom - top), false);
+   }
+
+   private int repoListTop() {
+      return this.panelTop + Ui.PANEL_HEADER + 2;
+   }
+
+   private int repoListBottom() {
+      return this.panelBottom - 36;
+   }
+
+   private int repoIndexAt(int mouseX, int mouseY) {
+      if (!this.showRepos || mouseX < this.reposLeft + 6 || mouseX > this.reposRight - 6 || mouseY < this.repoListTop() || mouseY >= this.repoListBottom()) {
+         return -1;
+      }
+      int index = (mouseY - this.repoListTop() + this.repoScroll) / REPO_ROW;
+      return index >= 0 && index < this.storageManager.getRepositories().size() ? index : -1;
+   }
+
+   private void drawAccounts(int mouseX, int mouseY, float partialTicks) {
+      Ui.panel(this.accountsLeft, this.panelTop, this.accountsRight, this.panelBottom);
+      AccountRepository repository = this.getSelectedRepository();
+      String title = repository == null ? "Accounts" : repository.getName();
+      String count = null;
+      if (repository != null && repository.getEncryption().isDecrypted()) {
+         int total = repository.getAccountCount();
+         int shown = repository.getViewingAccountList().size();
+         count = shown == total ? String.valueOf(total) : shown + " of " + total;
+      }
+      float titleRight = this.sortButton.visible ? this.sortButton.xPosition - 8 : this.accountsRight - 10;
+      Ui.icon(Ui.Icon.USER, this.accountsLeft + 10, this.panelTop + 7, 10, Ui.ACCENT);
+      String fittedTitle = Ui.fit(Ui.bold(), title, titleRight - this.accountsLeft - 60);
+      Ui.textBold(fittedTitle, this.accountsLeft + 26, this.panelTop + 8, Ui.TEXT);
+      if (count != null) {
+         Ui.text(count, this.accountsLeft + 26 + Ui.bold().width(fittedTitle) + 6, this.panelTop + 8, Ui.DIM);
+      }
+
+      if (repository != null && !repository.getEncryption().isDecrypted()) {
+         int center = (this.accountsLeft + this.accountsRight) / 2;
+         int formTop = this.passwordField.yPosition;
+         Ui.icon(Ui.Icon.LOCK, center - 8, formTop - 50, 16, Ui.WARNING);
+         Ui.textBold("This repository is locked", center - Ui.bold().width("This repository is locked") / 2.0F, formTop - 30, Ui.TEXT);
+         Ui.textCentered("Enter its password to see the accounts.", center, formTop - 18, Ui.DIM);
+         Ui.field(this.passwordField, "Password", true);
+         return;
+      }
+      if (repository == null) {
+         int center = (this.accountsLeft + this.accountsRight) / 2;
+         int middle = (this.panelTop + this.panelBottom) / 2;
+         Ui.brand(center - 18, middle - 58, 36);
+         String heading = this.storageManager.getRepositoryCount() == 0 ? "No repositories yet" : "No repository selected";
+         Ui.textBold(heading, center - Ui.bold().width(heading) / 2.0F, middle - 16, Ui.TEXT);
+         Ui.textCentered(this.storageManager.getRepositoryCount() == 0 ? "A repository is a named group of accounts." : "Pick one from the list.", center, middle - 4, Ui.DIM);
+         return;
+      }
+      this.accountList.drawScreen(mouseX, mouseY, partialTicks);
+   }
+
+   private void drawDetails() {
+      Ui.panel(this.detailsLeft, this.panelTop, this.detailsRight, this.panelBottom);
+      Ui.panelHeader(this.detailsLeft, this.panelTop, this.detailsRight, Ui.Icon.CARD, "Details", null);
+      float left = this.detailsLeft + 10;
+      float right = this.detailsRight - 10;
+      float top = this.panelTop + Ui.PANEL_HEADER + 4;
+      if (this.hasMultiSelection()) {
+         int count = this.multiSelectionAccounts.size();
+         Ui.textBold(count + " account" + (count == 1 ? "" : "s") + " selected", left, top + 4, Ui.TEXT);
+         Ui.text("Shift-click selects a range.", left, top + 18, Ui.DIM);
+         Ui.text("Ctrl-click adds or removes one.", left, top + 29, Ui.DIM);
+         Ui.text("Esc clears the selection.", left, top + 40, Ui.DIM);
+         return;
+      }
+      AbstractAccount account = this.detailsAccount();
+      if (account == null) {
+         float middle = (this.panelTop + this.panelBottom) / 2.0F;
+         Ui.icon(Ui.Icon.USER, (left + right) / 2 - 8, middle - 26, 16, Ui.DIM);
+         Ui.textCentered("Select an account", (left + right) / 2, middle - 4, Ui.DIM);
+         return;
+      }
+      // Draggable 3D model of the account's skin and cape.
+      float stageBottom = top + Math.max(110, Math.min(190, (this.panelBottom - this.panelTop) * 0.42F));
+      PlayerHeadCache.Textures textures = this.altManager.getPlayerHeadCache().getTextures(account.getUuid(), account.getUsername());
+      ResourceLocation cape = SkinViewer.capeFor(textures, this.altManager.getCapeService().getOptifineCape(account.getUsername()));
+      this.detailsViewer.draw((int)left, (int)top, (int)right, (int)stageBottom, textures.getSkin(), textures.isSlim(), cape, this.lastMouseX, this.lastMouseY);
+      if (this.altManager.getSessionController().isActive(account)) {
+         float chipWidth = Ui.width("ACTIVE") + 8;
+         Ui.chip("ACTIVE", left + 6 + chipWidth, top + 8, Ui.ACCENT, true);
+      }
+
+      float y = stageBottom + 8;
+      Ui.textBold(Ui.fit(Ui.bold(), account.getUsername(), right - left), left, y, Ui.TEXT);
+      y += 11;
+      Ui.text(Ui.fit(account.getUuid().toString(), right - left), left, y, Ui.DIM);
+      y += 15;
+      Ui.separator(left, right, y - 4);
+      float limit = this.loginButton.yPosition - 6;
+      List<AccountFacts.Fact> facts = AccountFacts.of(account);
+      List<AccountFacts.Fact> fitting = new ArrayList<>();
+      for (AccountFacts.Fact fact : facts) {
+         if (y + 13 * (fitting.size() + 1) > limit) {
+            break;
+         }
+         fitting.add(fact);
+      }
+      AccountFacts.draw(fitting, left, right, y);
+   }
+
+   private void drawDock() {
+      float left = this.dockLeft;
+      float right = this.dockRight;
+      float top = this.dockTop;
+      float bottom = top + DOCK_HEIGHT;
+      Ui.rounded(left - 1, top - 1, right + 1, bottom + 1, 9, 0x50000000);
+      Ui.rounded(left, top, right, bottom, 8, Ui.PANEL);
+      Ui.outline(left, top, right, bottom, 4, 0x14FFFFFF);
+      Ui.brand(left + 8, top + (DOCK_HEIGHT - 18) / 2.0F, 18);
+      if (this.searchField.getVisible()) {
+         GuiTextField field = this.searchField;
+         Ui.rounded(field.xPosition, field.yPosition, field.xPosition + field.width, field.yPosition + field.height, 4, Ui.INSET);
+         Ui.outline(field.xPosition, field.yPosition, field.xPosition + field.width, field.yPosition + field.height, 4, field.isFocused() ? Ui.ACCENT_DIM : Ui.BORDER);
+         Ui.icon(Ui.Icon.SEARCH, field.xPosition + 5, field.yPosition + 3.5F, 9, Ui.DIM);
+         int x = field.xPosition;
+         int width = field.width;
+         field.xPosition = x + 12;
+         field.width = width - 12;
+         Ui.fieldContent(field, false);
+         field.xPosition = x;
+         field.width = width;
+         if (field.getText().isEmpty() && !field.isFocused()) {
+            Ui.text(Ui.fit("Search accounts...", width - 30), x + 18, field.yPosition + 4, Ui.DIM);
+            Ui.textRight("/", x + width - 7, field.yPosition + 4, Ui.DIM);
+         }
+      }
+      float dividerX = this.searchField.getVisible() ? this.searchField.xPosition + this.searchField.width + 4 : left + 34 - 4;
+      Ui.divider(dividerX, top + 7, bottom - 7);
+      Ui.divider(this.cancelButton.xPosition - 5, top + 7, bottom - 7);
    }
 
    public void setRowStatusTooltip(String message) {
@@ -434,12 +756,39 @@ public final class AltManagerScreen extends GuiScreen {
    }
 
    public void handleMouseInput() throws IOException {
+      int mouseX = Mouse.getEventX() * this.width / this.mc.displayWidth;
+      int mouseY = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1;
+      if (this.showRepos && mouseX >= this.reposLeft && mouseX < this.reposRight && mouseY >= this.panelTop && mouseY < this.panelBottom) {
+         int wheel = Mouse.getEventDWheel();
+         if (wheel != 0) {
+            this.repoScroll += wheel > 0 ? -REPO_ROW : REPO_ROW;
+         }
+         super.handleMouseInput();
+         return;
+      }
       super.handleMouseInput();
       this.accountList.handleMouseInput();
    }
 
    protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
-      this.accountList.mouseClicked(mouseX, mouseY, button);
+      if (this.showDetails && !this.hasMultiSelection() && this.detailsAccount() != null && this.detailsViewer.mouseClicked(mouseX, mouseY, button)) {
+         return;
+      }
+      int repoIndex = this.repoIndexAt(mouseX, mouseY);
+      if (button == 0 && repoIndex >= 0) {
+         AccountRepository repository = this.storageManager.getRepositories().get(repoIndex);
+         if (repository != this.getSelectedRepository()) {
+            this.storageManager.setSelectedRepository(repository);
+            this.altManager.getStorageManager().setAutoSaveRequired();
+            this.clearMultiSelection();
+            this.mc.getSoundHandler().playSound(PositionedSoundRecord.create(new ResourceLocation("gui.button.press"), 1.0F));
+         }
+         return;
+      }
+      AccountRepository repository = this.getSelectedRepository();
+      if (repository != null && repository.getEncryption().isDecrypted()) {
+         this.accountList.mouseClicked(mouseX, mouseY, button);
+      }
       this.passwordField.mouseClicked(mouseX, mouseY, button);
       this.searchField.mouseClicked(mouseX, mouseY, button);
       super.mouseClicked(mouseX, mouseY, button);
@@ -447,6 +796,7 @@ public final class AltManagerScreen extends GuiScreen {
 
    protected void mouseReleased(int mouseX, int mouseY, int state) {
       super.mouseReleased(mouseX, mouseY, state);
+      this.detailsViewer.mouseReleased();
       this.accountList.mouseReleased(mouseX, mouseY, state);
    }
 
@@ -482,6 +832,10 @@ public final class AltManagerScreen extends GuiScreen {
 
       AccountRepository repository = this.getSelectedRepository();
       boolean unlocked = repository != null && repository.getEncryption().isDecrypted();
+      if (unlocked && !this.searchField.isFocused() && typedChar == '/') {
+         this.searchField.setFocused(true);
+         return;
+      }
       if (unlocked && this.handleListShortcut(keyCode, repository)) {
          return;
       }

@@ -84,22 +84,4 @@ public interface StorageManager {
    boolean isAutoRefreshSession();
 
    void setAutoRefreshSession(boolean flag);
-
-   /** Base URL of the client status API (Lunar, Badlion, Essential, LabyMod detection); empty disables it. */
-   String getClientStatusApiUrl();
-
-   void setClientStatusApiUrl(String url);
-
-   String getClientStatusApiKey();
-
-   void setClientStatusApiKey(String key);
-
-   /** Base URL of the local LunarWebsocket locker API; empty disables it. */
-   String getLunarLockerApiUrl();
-
-   void setLunarLockerApiUrl(String url);
-
-   String getLunarLockerApiKey();
-
-   void setLunarLockerApiKey(String key);
 }

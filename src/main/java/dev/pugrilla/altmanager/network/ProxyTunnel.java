@@ -13,7 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.regex.Pattern;
 
-/** Opens a TCP stream to a destination through a SOCKS5 or HTTP CONNECT proxy, blocking until the tunnel is ready. */
+/**
+ * Opens a TCP stream to a destination through a SOCKS5 or HTTP CONNECT proxy, blocking until the tunnel is ready.
+ * Errors leave out the proxy address; they can show on screen, and the proxy is usually a bare IP.
+ */
 public final class ProxyTunnel {
    private static final Pattern IPV4_LITERAL = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
    private static final String[] SOCKS_REPLIES = {
@@ -33,7 +36,7 @@ public final class ProxyTunnel {
          try {
             socket.connect(new InetSocketAddress(proxy.getHost(), proxy.getPort()), timeoutMs);
          } catch (IOException unreachable) {
-            throw new RouteException("Could not reach the proxy " + proxy.getAddress() + " (" + describe(unreachable) + ").", unreachable);
+            throw new RouteException("Could not reach the proxy (" + describe(unreachable) + ").", unreachable);
          }
          socket.setSoTimeout(timeoutMs);
          if (proxy.getType() == ProxyConfig.Type.SOCKS5) {
@@ -47,7 +50,7 @@ public final class ProxyTunnel {
       } catch (RouteException failure) {
          throw failure;
       } catch (IOException failure) {
-         throw new RouteException("The proxy " + proxy.getAddress() + " stopped responding (" + describe(failure) + ").", failure);
+         throw new RouteException("The proxy stopped responding (" + describe(failure) + ").", failure);
       } finally {
          if (!ready) {
             try {
@@ -68,7 +71,7 @@ public final class ProxyTunnel {
       }
       out.flush();
       if (readByte(in) != 5) {
-         throw new RouteException("The proxy " + proxy.getAddress() + " is not a SOCKS5 proxy. Try HTTP.");
+         throw new RouteException("The proxy is not a SOCKS5 proxy. Try HTTP.");
       }
       int method = readByte(in);
       if (method == 2) {
@@ -87,14 +90,14 @@ public final class ProxyTunnel {
          out.flush();
          readByte(in);
          if (readByte(in) != 0) {
-            throw new RouteException("The proxy " + proxy.getAddress() + " rejected the username or password.");
+            throw new RouteException("The proxy rejected the username or password.");
          }
       } else if (method == 0xFF) {
          throw new RouteException(proxy.hasCredentials()
-            ? "The proxy " + proxy.getAddress() + " accepted none of the sign-in methods."
-            : "The proxy " + proxy.getAddress() + " needs a username and password.");
+            ? "The proxy accepted none of the sign-in methods."
+            : "The proxy needs a username and password.");
       } else if (method != 0) {
-         throw new RouteException("The proxy " + proxy.getAddress() + " asked for an unsupported sign-in method.");
+         throw new RouteException("The proxy asked for an unsupported sign-in method.");
       }
 
       ByteArrayOutputStream request = new ByteArrayOutputStream();
@@ -126,7 +129,7 @@ public final class ProxyTunnel {
       int addressType = readByte(in);
       if (reply != 0) {
          String reason = reply < SOCKS_REPLIES.length ? SOCKS_REPLIES[reply] : "error " + reply;
-         throw new RouteException("The proxy " + proxy.getAddress() + " could not reach the server: " + reason + ".");
+         throw new RouteException("The proxy could not reach the server: " + reason + ".");
       }
       int skip;
       if (addressType == 1) {
@@ -136,7 +139,7 @@ public final class ProxyTunnel {
       } else if (addressType == 3) {
          skip = readByte(in);
       } else {
-         throw new RouteException("The proxy " + proxy.getAddress() + " sent an invalid reply.");
+         throw new RouteException("The proxy sent an invalid reply.");
       }
       readFully(in, skip + 2);
    }
@@ -159,15 +162,15 @@ public final class ProxyTunnel {
       String status = head.split("\r\n", 2)[0];
       String[] parts = status.split(" ", 3);
       if (parts.length < 2 || !parts[0].startsWith("HTTP/")) {
-         throw new RouteException("The proxy " + proxy.getAddress() + " is not an HTTP proxy. Try SOCKS5.");
+         throw new RouteException("The proxy is not an HTTP proxy. Try SOCKS5.");
       }
       if (parts[1].equals("407")) {
          throw new RouteException(proxy.hasCredentials()
-            ? "The proxy " + proxy.getAddress() + " rejected the username or password."
-            : "The proxy " + proxy.getAddress() + " needs a username and password.");
+            ? "The proxy rejected the username or password."
+            : "The proxy needs a username and password.");
       }
       if (!parts[1].startsWith("2")) {
-         throw new RouteException("The proxy " + proxy.getAddress() + " refused the tunnel: " + status.substring(parts[0].length()).trim() + ".");
+         throw new RouteException("The proxy refused the tunnel: " + status.substring(parts[0].length()).trim() + ".");
       }
    }
 

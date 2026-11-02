@@ -41,6 +41,7 @@ public final class ProxyScreen extends GuiScreen {
    private GuiButton testButton;
    private GuiButton saveButton;
    private GuiButton backButton;
+   private String testedIp;
 
    public ProxyScreen(AltManager altManager, GuiScreen previousScreen, AbstractAccount account) {
       this.altManager = altManager;
@@ -160,10 +161,16 @@ public final class ProxyScreen extends GuiScreen {
       NetworkProfile profile = this.storage.getNetworkProfile(this.account.getUuid());
       float noteY = this.usernameField.yPosition + 30;
       String note = profile.isIpLocked()
-         ? "IP locked to " + profile.getLockedIp() + ". Relock it if this proxy exits from another IP."
+         ? "This account is IP locked. Relock it if this proxy exits from another IP."
          : "Paste reads host:port, host:port:user:pass or user:pass@host:port.";
       Ui.icon(profile.isIpLocked() ? Ui.Icon.LOCK : Ui.Icon.CHECK, left + 14, noteY - 1, 9, Ui.DIM);
       Ui.text(Ui.fit(note, right - left - 41), left + 27, noteY, Ui.DIM);
+      if (this.testedIp != null) {
+         Ui.icon(Ui.Icon.GLOBE, left + 14, noteY + 13, 9, Ui.DIM);
+         String label = "Servers will see";
+         Ui.text(label, left + 27, noteY + 14, Ui.DIM);
+         SecretText.draw(this.testedIp, left + 27 + Ui.width(label) + 6, noteY + 14, Ui.SUCCESS);
+      }
       super.drawScreen(mouseX, mouseY, partialTicks);
       this.statusRenderer.drawFooter(this.width / 2, this.height - 24, this.width - 40);
    }
@@ -206,6 +213,9 @@ public final class ProxyScreen extends GuiScreen {
    }
 
    protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
+      if (SecretText.mouseClicked(mouseX, mouseY, button)) {
+         return;
+      }
       for (GuiTextField field : this.fields) {
          field.mouseClicked(mouseX, mouseY, button);
       }
@@ -241,7 +251,7 @@ public final class ProxyScreen extends GuiScreen {
       this.portField.setText(String.valueOf(pasted.getPort()));
       this.usernameField.setText(pasted.getUsername());
       this.passwordField.setText(pasted.getPassword());
-      this.statusRenderer.setStatus(EnumChatFormatting.GREEN + "Filled in " + pasted.getAddress() + ".", 2500);
+      this.statusRenderer.setStatus(EnumChatFormatting.GREEN + "Filled in the proxy from the clipboard.", 2500);
    }
 
    /** Opens a tunnel to an IP echo service through the proxy and reports the IP servers would see. */
@@ -250,7 +260,8 @@ public final class ProxyScreen extends GuiScreen {
       if (proxy == null) {
          return;
       }
-      this.statusRenderer.setStatus("Testing " + proxy.getAddress() + "...", 10000);
+      this.testedIp = null;
+      this.statusRenderer.setStatus("Testing the proxy...", 10000);
       this.taskLock.execute(() -> {
          String ip;
          try {
@@ -260,12 +271,13 @@ public final class ProxyScreen extends GuiScreen {
             return;
          }
          this.mc.addScheduledTask(() -> {
+            this.testedIp = ip;
             UUID holder = IpLockPolicy.holderOf(this.storage.getIpLocks(), ip, this.account.getUuid());
             if (holder != null) {
-               this.statusRenderer.setStatus(EnumChatFormatting.YELLOW + "Works, but " + ip + " is locked to "
+               this.statusRenderer.setStatus(EnumChatFormatting.YELLOW + "Works, but its IP is locked to "
                   + this.storage.getNetworkProfile(holder).getUsername() + ", so " + this.account.getUsername() + " can't join with it.", 7000);
             } else {
-               this.statusRenderer.setStatus(EnumChatFormatting.GREEN + "Proxy works. Servers will see " + ip + ".", 5000);
+               this.statusRenderer.setStatus(EnumChatFormatting.GREEN + "Proxy works.", 4000);
             }
          });
       });

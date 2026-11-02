@@ -164,13 +164,14 @@ public class ProxyTunnelTest {
       assertTrue(failure.toString(), failure.toString().contains("needs a username and password"));
    }
 
-   @Test public void unreachableProxyNamesTheAddress() throws Exception {
+   @Test public void unreachableProxyHidesTheAddress() throws Exception {
       this.server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
       int port = this.server.getLocalPort();
       this.server.close();
       RouteException failure = assertThrows(RouteException.class,
          () -> ProxyTunnel.open(new ProxyConfig(ProxyConfig.Type.SOCKS5, "127.0.0.1", port, "", ""), "example.com", 80, 2000));
-      assertTrue(failure.toString(), failure.toString().startsWith("Could not reach the proxy 127.0.0.1:" + port));
+      assertTrue(failure.toString(), failure.toString().startsWith("Could not reach the proxy ("));
+      assertFalse("the proxy address must not show on screen", failure.toString().contains("127.0.0.1"));
    }
 
    @Test public void ipServiceRepliesAreParsed() throws Exception {

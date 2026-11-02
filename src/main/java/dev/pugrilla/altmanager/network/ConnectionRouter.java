@@ -71,7 +71,7 @@ public final class ConnectionRouter {
          OioSocketChannel channel = new OioSocketChannel(socket);
          channel.pipeline().addLast(handler(bootstrap));
          if (!ping) {
-            altManager.getLogger().info("Connecting {} through proxy {}", name, proxy);
+            altManager.getLogger().info("Connecting {} through its {} proxy", name, proxy.getType().getLabel());
          }
          return proxyGroup().register(channel);
       } catch (RuntimeException | Error failure) {

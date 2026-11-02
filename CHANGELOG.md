@@ -9,6 +9,7 @@ All notable changes to Pug Alt Manager are documented here.
 - Per-account SOCKS5 or HTTP proxy for server joins, with Paste for host:port:user:pass and user:pass@host:port, and a Test button that shows the IP servers will see
 - IP lock: reserve the IP an account is on (or its proxy's) so no other account can join a server from it, and the locked account cannot join from any other IP; checked before every join and ban check
 - Proxies also carry server list pings for the signed-in account
+- IPs and proxy addresses stay blurred until clicked, and lock and proxy messages never print an IP, so they stay off streams and screenshots
 - Lock an unlocked repository again, and set, change, or remove a repository password from Manage repository
 - Capes screen listing every official cape the account owns (Migrator, anniversary, event capes, ...), with click-to-wear and unequip
 - Flat front-view skin preview on the account and skin screens; Mojang and OptiFine capes shown on the account screen

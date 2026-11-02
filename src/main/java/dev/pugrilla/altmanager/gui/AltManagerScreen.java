@@ -771,6 +771,9 @@ public final class AltManagerScreen extends GuiScreen {
    }
 
    protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
+      if (SecretText.mouseClicked(mouseX, mouseY, button)) {
+         return;
+      }
       if (this.showDetails && !this.hasMultiSelection() && this.detailsAccount() != null && this.detailsViewer.mouseClicked(mouseX, mouseY, button)) {
          return;
       }

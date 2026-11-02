@@ -6,6 +6,7 @@ import java.util.UUID;
 /**
  * Decides whether an account may join a server from an IP. A locked IP belongs to one account: no other account
  * may join from it, and the locked account itself may join only from it, so it never shares an IP either way.
+ * Messages never contain an IP: they show on the disconnect screen, where they cannot be hidden from a stream.
  */
 public final class IpLockPolicy {
    private IpLockPolicy() {
@@ -22,13 +23,13 @@ public final class IpLockPolicy {
    public static String check(UUID account, String name, Map<UUID, NetworkProfile> locks, String ip) {
       NetworkProfile own = account == null ? null : locks.get(account);
       if (own != null && own.isIpLocked() && !own.getLockedIp().equals(ip)) {
-         return name + " is IP locked to " + own.getLockedIp() + ", but this connection would come from " + ip
-            + ". Join from that IP, set its proxy, or unlock it in the alt manager.";
+         return name + " is IP locked to a different IP than the one this connection would come from."
+            + " Join from its locked IP, set its proxy, or unlock it in the alt manager.";
       }
       for (Map.Entry<UUID, NetworkProfile> lock : locks.entrySet()) {
          if (!lock.getKey().equals(account) && ip.equals(lock.getValue().getLockedIp())) {
             String holder = lock.getValue().getUsername().isEmpty() ? "another account" : lock.getValue().getUsername();
-            return "Your IP " + ip + " is locked to " + holder + ". Switch to " + holder + ", or give " + name
+            return "This IP is locked to " + holder + ". Switch to " + holder + ", or give " + name
                + " a proxy in the alt manager.";
          }
       }

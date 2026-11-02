@@ -39,7 +39,15 @@ public class IpLockPolicyTest {
    @Test public void lockedAccountCannotJoinFromAnotherIp() {
       String reason = IpLockPolicy.check(MAIN, "Main", mainLockedHome(), PROXY);
       assertNotNull("the locked account would otherwise share the other IP", reason);
-      assertTrue(reason, reason.contains(PROXY));
+      assertTrue(reason, reason.contains("different IP"));
+   }
+
+   @Test public void messagesNeverShowAnIp() {
+      for (String reason : new String[]{
+         IpLockPolicy.check(MAIN, "Main", mainLockedHome(), PROXY),
+         IpLockPolicy.check(ALT, "Alt", mainLockedHome(), HOME)}) {
+         assertFalse(reason, reason.contains(HOME) || reason.contains(PROXY));
+      }
    }
 
    @Test public void holderIgnoresTheAskingAccount() {

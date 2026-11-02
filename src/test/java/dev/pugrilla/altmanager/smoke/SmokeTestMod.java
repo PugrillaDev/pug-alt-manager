@@ -29,6 +29,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -184,6 +185,7 @@ public final class SmokeTestMod {
          key(main, Keyboard.KEY_UP);
       });
       this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.alpha)));
+      this.steps.add(() -> clickSecret(minecraft.currentScreen, "203.0.113.7"));
       this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.bravo)));
       this.steps.add(() -> main.openChild(new ProxyScreen(this.manager, main, this.alpha)));
       this.steps.add(() -> main.openChild(new ProxyScreen(this.manager, main, this.charlie)));
@@ -306,6 +308,37 @@ public final class SmokeTestMod {
          this.plain.deleteAccount(joiner);
          storage.setNetworkProfile(this.alpha, alphaNetwork);
       }
+   }
+
+   /** Clicks the blurred value last drawn for {@code value}, as a player would to reveal it. */
+   private static void clickSecret(GuiScreen screen, String value) {
+      try {
+         Class<?> secrets = Class.forName("dev.pugrilla.altmanager.gui.SecretText");
+         Field boxesField = secrets.getDeclaredField("BOXES");
+         boxesField.setAccessible(true);
+         for (Object box : new ArrayList<>((List<?>)boxesField.get(null))) {
+            Field valueField = box.getClass().getDeclaredField("value");
+            valueField.setAccessible(true);
+            if (!value.equals(valueField.get(box))) {
+               continue;
+            }
+            float[] edges = new float[4];
+            String[] names = {"left", "top", "right", "bottom"};
+            for (int i = 0; i < 4; i++) {
+               Field edge = box.getClass().getDeclaredField(names[i]);
+               edge.setAccessible(true);
+               edges[i] = edge.getFloat(box);
+            }
+            Method click = GuiScreen.class.getDeclaredMethod("mouseClicked", int.class, int.class, int.class);
+            click.setAccessible(true);
+            click.invoke(screen, (int)((edges[0] + edges[2]) / 2), (int)((edges[1] + edges[3]) / 2), 0);
+            LOGGER.info("Clicked the hidden {}", value);
+            return;
+         }
+      } catch (ReflectiveOperationException failure) {
+         throw new IllegalStateException(failure);
+      }
+      throw new IllegalStateException("No hidden value " + value + " was drawn");
    }
 
    private static void key(GuiScreen screen, int keyCode) {

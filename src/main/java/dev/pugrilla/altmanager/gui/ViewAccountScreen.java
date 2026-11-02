@@ -169,9 +169,9 @@ public final class ViewAccountScreen extends GuiScreen {
       this.proxyButton.enabled = this.ipLockButton.enabled = !busy;
       ((UiRow)this.capeEditorButton).setAction(this.capeEditorLink == null ? "Open" : "Copy link");
       NetworkProfile network = this.networkProfile();
-      this.proxyButton.setDescription(network.getProxy() == null ? "Joins servers from your own IP" : "Joins through " + network.getProxy().getAddress());
+      this.proxyButton.setDescription(network.getProxy() == null ? "Joins servers from your own IP" : "Joins through its " + network.getProxy().getType().getLabel() + " proxy");
       this.ipLockButton.setDescription(network.isIpLocked()
-         ? "No other account can join from " + network.getLockedIp()
+         ? "No other account can join from its IP"
          : "Reserve the IP " + (network.getProxy() == null ? "you're on" : "of its proxy") + " for this account");
       this.ipLockButton.setAction(network.isIpLocked() ? "Unlock" : "Lock");
    }
@@ -323,7 +323,7 @@ public final class ViewAccountScreen extends GuiScreen {
       NetworkProfile profile = this.networkProfile();
       if (profile.isIpLocked()) {
          storage.setNetworkProfile(this.account, profile.withLockedIp(null));
-         this.setStatus(EnumChatFormatting.GREEN + "Unlocked. Any account can join from " + profile.getLockedIp() + " again.");
+         this.setStatus(EnumChatFormatting.GREEN + "Unlocked. Any account can join from that IP again.");
          return;
       }
       ProxyConfig proxy = profile.getProxy();
@@ -339,11 +339,11 @@ public final class ViewAccountScreen extends GuiScreen {
          this.mc.addScheduledTask(() -> {
             UUID holder = IpLockPolicy.holderOf(storage.getIpLocks(), ip, this.account.getUuid());
             if (holder != null) {
-               this.setStatus(EnumChatFormatting.RED + ip + " is already locked to " + storage.getNetworkProfile(holder).getUsername() + ".");
+               this.setStatus(EnumChatFormatting.RED + "That IP is already locked to " + storage.getNetworkProfile(holder).getUsername() + ".");
                return;
             }
             storage.setNetworkProfile(this.account, this.networkProfile().withLockedIp(ip));
-            this.setStatus(EnumChatFormatting.GREEN + "Locked to " + ip + ". Other accounts can't join servers from it now.");
+            this.setStatus(EnumChatFormatting.GREEN + "Locked to " + (proxy == null ? "your" : "the proxy's") + " current IP. Other accounts can't join servers from it now.");
          });
       });
    }
@@ -396,6 +396,9 @@ public final class ViewAccountScreen extends GuiScreen {
    }
 
    protected void mouseClicked(int i, int j, int k) throws IOException {
+      if (SecretText.mouseClicked(i, j, k)) {
+         return;
+      }
       if (this.twoPane && this.viewer.mouseClicked(i, j, k)) {
          return;
       }

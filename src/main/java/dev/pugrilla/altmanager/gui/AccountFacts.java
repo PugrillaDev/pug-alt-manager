@@ -14,11 +14,18 @@ final class AccountFacts {
       final String label;
       final String value;
       final int color;
+      final boolean secret;
 
       Fact(String label, String value, int color) {
+         this(label, value, color, false);
+      }
+
+      /** A secret fact, such as an IP, stays blurred until clicked. */
+      Fact(String label, String value, int color, boolean secret) {
          this.label = label;
          this.value = value;
          this.color = color;
+         this.secret = secret;
       }
    }
 
@@ -53,8 +60,10 @@ final class AccountFacts {
       }
 
       NetworkProfile network = account.getNetworkProfile();
-      facts.add(new Fact("Proxy", network.getProxy() == null ? "direct" : network.getProxy().getAddress(), network.getProxy() == null ? Ui.MUTED : Ui.INFO));
-      facts.add(new Fact("IP lock", network.isIpLocked() ? network.getLockedIp() : "off", network.isIpLocked() ? Ui.ACCENT : Ui.MUTED));
+      facts.add(network.getProxy() == null
+         ? new Fact("Proxy", "direct", Ui.MUTED)
+         : new Fact("Proxy", network.getProxy().getAddress(), Ui.INFO, true));
+      facts.add(network.isIpLocked() ? new Fact("IP lock", network.getLockedIp(), Ui.ACCENT, true) : new Fact("IP lock", "off", Ui.MUTED));
 
       facts.add(new Fact("Last used", account.getLastUsed() == 0L ? "never" : AltManagerUtils.formatRelativeTime(account.getLastUsed(), " ago"), Ui.TEXT));
       facts.add(new Fact("Added", AltManagerUtils.formatRelativeTime(account.getCreationTime(), " ago"), Ui.TEXT));
@@ -67,7 +76,11 @@ final class AccountFacts {
          Ui.text(fact.label, left, y, Ui.DIM);
          float labelWidth = Ui.width(fact.label) + 10;
          String value = Ui.fit(fact.value, right - left - labelWidth);
-         Ui.textRight(value, right, y, fact.color);
+         if (fact.secret) {
+            SecretText.drawRight(value, right, y, fact.color);
+         } else {
+            Ui.textRight(value, right, y, fact.color);
+         }
          y += 13;
       }
       return y;

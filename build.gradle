@@ -45,7 +45,10 @@ jar {
             'Specification-Version': project.version,
             'Implementation-Title': project.name,
             'Implementation-Version': project.version,
-            'Implementation-Vendor': 'PugrillaDev'
+            'Implementation-Vendor': 'PugrillaDev',
+            // The coremod routes server connections for proxies and IP locks; the mod loads from the same JAR.
+            'FMLCorePlugin': 'dev.pugrilla.altmanager.core.AltManagerLoadingPlugin',
+            'FMLCorePluginContainsFMLMod': 'true'
         )
     }
 }
@@ -60,6 +63,8 @@ test {
 // Drive every screen in an isolated dev client: gradlew runClient -PsmokeTest
 afterEvaluate {
     tasks.matching { it.name == 'runClient' }.all { task ->
+        // Dev runs load mods from the classpath, where Forge only finds coremods named here.
+        task.systemProperty 'fml.coreMods.load', 'dev.pugrilla.altmanager.core.AltManagerLoadingPlugin'
         if (project.hasProperty('smokeTest')) {
             task.dependsOn 'testClasses'
             task.classpath += sourceSets.test.output

@@ -2,6 +2,7 @@ package dev.pugrilla.altmanager.gui;
 
 import dev.pugrilla.altmanager.account.AbstractAccount;
 import dev.pugrilla.altmanager.network.HypixelBanHandler;
+import dev.pugrilla.altmanager.network.NetworkProfile;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 
 import java.util.ArrayList;
@@ -26,7 +27,7 @@ final class AccountFacts {
 
    static List<Fact> of(AbstractAccount account) {
       long now = System.currentTimeMillis();
-      List<Fact> facts = new ArrayList<>(5);
+      List<Fact> facts = new ArrayList<>(7);
       facts.add(new Fact("Type", account.getAccountType().getName(), Ui.TEXT));
 
       long expiry = account.getSessionExpiry();
@@ -50,6 +51,10 @@ final class AccountFacts {
       } else {
          facts.add(new Fact("Hypixel", "not banned", Ui.SUCCESS));
       }
+
+      NetworkProfile network = account.getNetworkProfile();
+      facts.add(new Fact("Proxy", network.getProxy() == null ? "direct" : network.getProxy().getAddress(), network.getProxy() == null ? Ui.MUTED : Ui.INFO));
+      facts.add(new Fact("IP lock", network.isIpLocked() ? network.getLockedIp() : "off", network.isIpLocked() ? Ui.ACCENT : Ui.MUTED));
 
       facts.add(new Fact("Last used", account.getLastUsed() == 0L ? "never" : AltManagerUtils.formatRelativeTime(account.getLastUsed(), " ago"), Ui.TEXT));
       facts.add(new Fact("Added", AltManagerUtils.formatRelativeTime(account.getCreationTime(), " ago"), Ui.TEXT));

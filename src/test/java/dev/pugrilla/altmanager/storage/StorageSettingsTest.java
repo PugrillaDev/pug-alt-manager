@@ -36,7 +36,8 @@ public class StorageSettingsTest {
       original.save();
       File database = new File(directory, "accounts.dat");
       byte[] current = Files.readAllBytes(database.toPath());
-      Files.write(database.toPath(), Arrays.copyOf(current, current.length - 1));
+      // The refresh flag, then the network section (version and an empty count), end the file.
+      Files.write(database.toPath(), Arrays.copyOf(current, current.length - 1 - 8));
       assertTrue(new FileStorageManager(null, directory, false).isAutoRefreshSession());
    }
 

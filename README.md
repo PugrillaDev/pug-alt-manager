@@ -14,7 +14,8 @@ This project reconstructs the behavior and storage format of Mic's Alt Manager 1
 - Shared player-head, skin, and cape caching across repositories and restarts
 - Flat skin preview, Mojang and OptiFine cape preview, and a direct link into OptiFine's cape editor
 - Owned official capes with click-to-wear
-- Pugrilla-style interface with Inter text, panels, and a search dock; everything is bundled, no external services beyond Microsoft, Mojang, OptiFine, NovaSkin, and Hypixel
+- Per-account SOCKS5/HTTP proxies and IP locks that keep accounts from sharing an IP when joining servers
+- Pugrilla-style interface with Inter text, panels, and a search dock; everything is bundled, no external services beyond Microsoft, Mojang, OptiFine, NovaSkin, Hypixel, and a plain-text IP echo (checkip.amazonaws.com, falling back to api.ipify.org) for IP locks
 - Skin upload, skin copying, and random-skin support
 - Hypixel ban-status checks and automatic unban detection when a connection succeeds
 - Copy session, access token, share code, or UUID for temporary account sharing

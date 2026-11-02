@@ -5,9 +5,11 @@ import dev.pugrilla.altmanager.account.AccountRepository;
 import dev.pugrilla.altmanager.account.AccountSortMode;
 import dev.pugrilla.altmanager.account.AccountType;
 import dev.pugrilla.altmanager.gui.AccountDoubleClickAction;
+import dev.pugrilla.altmanager.network.NetworkProfile;
 import dev.pugrilla.altmanager.skin.SkinVariant;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 public interface StorageManager {
    List<AccountRepository> getRepositories();
@@ -52,6 +54,14 @@ public interface StorageManager {
    long getBanExpiry(UUID uuid);
 
    void setBanExpiry(UUID uuid, long i);
+
+   /** The account's proxy and IP lock; {@link NetworkProfile#NONE} when it has neither. */
+   NetworkProfile getNetworkProfile(UUID uuid);
+
+   void setNetworkProfile(AbstractAccount account, NetworkProfile profile);
+
+   /** IP-locked accounts that still exist, keyed by UUID. */
+   Map<UUID, NetworkProfile> getIpLocks();
 
    AccountDoubleClickAction getAccountDoubleClickAction();
 

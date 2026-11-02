@@ -5,6 +5,7 @@ import dev.pugrilla.altmanager.client.SessionController;
 import dev.pugrilla.altmanager.skin.CapeService;
 import dev.pugrilla.altmanager.skin.PlayerHeadCache;
 import dev.pugrilla.altmanager.gui.AltManagerScreen;
+import dev.pugrilla.altmanager.network.ConnectionRouter;
 import dev.pugrilla.altmanager.storage.FileStorageManager;
 
 import java.util.concurrent.ExecutorService;
@@ -54,6 +55,7 @@ public class AltManager {
    public void init(FMLInitializationEvent fmlinitializationevent) {
       if (fmlinitializationevent.getSide() == Side.CLIENT) {
          MinecraftForge.EVENT_BUS.register(this.eventListener);
+         ConnectionRouter.install(this);
       }
    }
 

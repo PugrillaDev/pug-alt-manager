@@ -6,6 +6,8 @@ import dev.pugrilla.altmanager.account.AccountSortMode;
 import dev.pugrilla.altmanager.account.AccountType;
 import dev.pugrilla.altmanager.AltManager;
 import dev.pugrilla.altmanager.gui.AccountDoubleClickAction;
+import dev.pugrilla.altmanager.network.NetworkProfile;
+import dev.pugrilla.altmanager.network.PublicIpLookup;
 import dev.pugrilla.altmanager.skin.SkinVariant;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 
@@ -22,14 +24,18 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.Map.Entry;
 import net.minecraft.client.Minecraft;
 public final class FileStorageManager implements StorageManager {
    private static final int STORAGE_VERSION = 1;
+   private static final int NETWORK_SECTION_VERSION = 1;
    /** Changes are flushed shortly after they stop; a crash loses at most this window. */
    private static final long AUTO_SAVE_DELAY_MS = 5000L;
    private static final int STORAGE_MAGIC = 15837929;
@@ -49,6 +55,7 @@ public final class FileStorageManager implements StorageManager {
    private String lastCookieFilePath = Objects.requireNonNull(System.getProperty("user.home"), new File("").getAbsolutePath());
    private String lastSkinFilePath = Objects.requireNonNull(System.getProperty("user.home"), new File("").getAbsolutePath());
    private final Map<UUID, Long> banExpiries = new java.util.concurrent.ConcurrentHashMap<>();
+   private final Map<UUID, NetworkProfile> networkProfiles = new java.util.concurrent.ConcurrentHashMap<>();
    private AccountDoubleClickAction accountDoubleClickAction = AccountDoubleClickAction.LOGIN;
    private boolean showLoggedInUser = true;
    private boolean multiplayerButtonVisible = true;
@@ -197,6 +204,7 @@ public final class FileStorageManager implements StorageManager {
       } catch (IOException failure) {
          this.repositories.clear();
          this.banExpiries.clear();
+         this.networkProfiles.clear();
          this.selectedRepository = null;
          if (!this.accountsBackupFile.isFile()) {
             throw new IOException("Cannot read account database and no backup is available", failure);
@@ -261,6 +269,17 @@ public final class FileStorageManager implements StorageManager {
          this.multiplayerButtonVisible = datainputstream.readBoolean();
          this.showLoggedInUser = datainputstream.readBoolean();
          this.autoRefreshSession = datainputstream.available() == 0 || datainputstream.readBoolean();
+         // Network profiles trail the settings; builds before them stop reading above and keep working.
+         if (datainputstream.available() > 0 && datainputstream.readInt() == NETWORK_SECTION_VERSION) {
+            int profiles = readCount(datainputstream, 21);
+            for (int index = 0; index < profiles; index++) {
+               UUID uuid = new UUID(datainputstream.readLong(), datainputstream.readLong());
+               NetworkProfile profile = NetworkProfile.read(datainputstream);
+               if (!profile.isEmpty()) {
+                  this.networkProfiles.put(uuid, profile);
+               }
+            }
+         }
       } catch (IllegalArgumentException | IndexOutOfBoundsException malformedData) {
          throw new IOException("Invalid value in account database", malformedData);
       }
@@ -422,6 +441,21 @@ public final class FileStorageManager implements StorageManager {
       dataoutputstream.writeBoolean(this.multiplayerButtonVisible);
       dataoutputstream.writeBoolean(this.showLoggedInUser);
       dataoutputstream.writeBoolean(this.autoRefreshSession);
+      // Profiles of deleted accounts are dropped here, so a removed account cannot keep an IP locked.
+      Set<UUID> known = this.knownAccounts();
+      List<Map.Entry<UUID, NetworkProfile>> profiles = new ArrayList<>();
+      for (Map.Entry<UUID, NetworkProfile> entry : this.networkProfiles.entrySet()) {
+         if (known.contains(entry.getKey())) {
+            profiles.add(entry);
+         }
+      }
+      dataoutputstream.writeInt(NETWORK_SECTION_VERSION);
+      dataoutputstream.writeInt(profiles.size());
+      for (Map.Entry<UUID, NetworkProfile> entry : profiles) {
+         dataoutputstream.writeLong(entry.getKey().getMostSignificantBits());
+         dataoutputstream.writeLong(entry.getKey().getLeastSignificantBits());
+         entry.getValue().write(dataoutputstream);
+      }
       return bytearrayoutputstream.toByteArray();
    }
 
@@ -496,6 +530,58 @@ public final class FileStorageManager implements StorageManager {
    public void setLastCookieFilePath(String s) {
       this.lastCookieFilePath = s;
       this.setAutoSaveRequired();
+   }
+
+   @Override
+   public NetworkProfile getNetworkProfile(UUID uuid) {
+      NetworkProfile profile = uuid == null ? null : this.networkProfiles.get(uuid);
+      return profile == null ? NetworkProfile.NONE : profile;
+   }
+
+   @Override
+   public void setNetworkProfile(AbstractAccount account, NetworkProfile profile) {
+      if (profile == null || profile.isEmpty()) {
+         this.networkProfiles.remove(account.getUuid());
+      } else {
+         this.networkProfiles.put(account.getUuid(), profile.withUsername(account.getUsername()));
+      }
+      PublicIpLookup.forget();
+      for (AccountRepository repository : this.repositories) {
+         repository.invalidateViewingAccountList();
+      }
+      this.setAutoSaveRequired();
+   }
+
+   @Override
+   public Map<UUID, NetworkProfile> getIpLocks() {
+      Set<UUID> known = this.knownAccounts();
+      Map<UUID, NetworkProfile> locks = new HashMap<>();
+      for (Map.Entry<UUID, NetworkProfile> entry : this.networkProfiles.entrySet()) {
+         if (entry.getValue().isIpLocked() && known.contains(entry.getKey())) {
+            locks.put(entry.getKey(), entry.getValue());
+         }
+      }
+      return locks;
+   }
+
+   /** UUIDs of every account in every repository, locked ones included; safe to call off the client thread. */
+   private Set<UUID> knownAccounts() {
+      for (int attempt = 0; ; attempt++) {
+         try {
+            Set<UUID> known = new HashSet<>();
+            for (AccountRepository repository : new ArrayList<>(this.repositories)) {
+               for (AbstractAccount account : new ArrayList<>(repository.getAccountList())) {
+                  known.add(account.getUuid());
+               }
+            }
+            return known;
+         } catch (java.util.ConcurrentModificationException changedMeanwhile) {
+            if (attempt >= 5) {
+               // Keep every profile rather than drop a lock that may still belong to an account.
+               return new HashSet<>(this.networkProfiles.keySet());
+            }
+         }
+      }
    }
 
    @Override

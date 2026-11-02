@@ -58,7 +58,7 @@ public final class Ui {
    public static final int INFO = 0xFF8DB4F2;
 
    public enum Icon {
-      SEARCH, PLAY, PAUSE, CAPE, PLUS, CHEVRON_DOWN, CHEVRON_RIGHT, CLOSE, LOCK, UNLOCK, USER, FOLDER, CARD, SLIDERS, CHECK, ARROW_RIGHT, SORT, LOGIN, TRASH, MOVE
+      SEARCH, PLAY, PAUSE, CAPE, PLUS, CHEVRON_DOWN, CHEVRON_RIGHT, CLOSE, LOCK, UNLOCK, USER, FOLDER, CARD, SLIDERS, CHECK, ARROW_RIGHT, SORT, LOGIN, TRASH, MOVE, GLOBE
    }
 
    private static UiFont regular;
@@ -594,6 +594,11 @@ public final class Ui {
             g.draw(new RoundRectangle2D.Float(3, 7, 10, 7, 2.5F, 2.5F));
             g.draw(new Arc2D.Float(5, 1.5F, 6, 8, 20, 160, Arc2D.OPEN));
             g.draw(new Line2D.Float(5, 5.5F, 5, 7));
+            break;
+         case GLOBE:
+            g.draw(new Ellipse2D.Float(2, 2, 12, 12));
+            g.draw(new Ellipse2D.Float(5.5F, 2, 5, 12));
+            g.draw(new Line2D.Float(2, 8, 14, 8));
             break;
          case USER:
             g.draw(new Ellipse2D.Float(5, 2, 6, 6));

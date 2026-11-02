@@ -5,8 +5,13 @@ import dev.pugrilla.altmanager.account.LoginResult;
 import dev.pugrilla.altmanager.AltManager;
 import dev.pugrilla.altmanager.auth.MinecraftServicesApi;
 import dev.pugrilla.altmanager.client.SessionController;
+import dev.pugrilla.altmanager.network.IpLockPolicy;
+import dev.pugrilla.altmanager.network.NetworkProfile;
+import dev.pugrilla.altmanager.network.ProxyConfig;
+import dev.pugrilla.altmanager.network.PublicIpLookup;
 import dev.pugrilla.altmanager.skin.CapeService;
 import dev.pugrilla.altmanager.skin.PlayerHeadCache;
+import dev.pugrilla.altmanager.storage.StorageManager;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 import dev.pugrilla.altmanager.util.AsyncTaskLock;
 
@@ -15,6 +20,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
@@ -31,6 +37,8 @@ public final class ViewAccountScreen extends GuiScreen {
    private GuiButton refreshButton;
    private GuiButton banCheckButton;
    private GuiButton capeEditorButton;
+   private UiRow proxyButton;
+   private UiRow ipLockButton;
    private GuiButton copySessionButton;
    private GuiButton copyTokenButton;
    private GuiButton copyCodeButton;
@@ -67,6 +75,11 @@ public final class ViewAccountScreen extends GuiScreen {
       this.buttonList.add(this.capeEditorButton = new UiRow(9, "OptiFine cape", "Design one in the OptiFine cape editor").withIcon(Ui.Icon.ARROW_RIGHT).withAction("Open"));
       this.buttonList.add(this.refreshButton = new UiRow(5, "Refresh session", "Get a fresh access token").withIcon(Ui.Icon.SORT).withAction("Refresh"));
       this.buttonList.add(this.banCheckButton = new UiRow(6, "Hypixel ban check", "Connects briefly to see if Hypixel lets it in").withIcon(Ui.Icon.CHECK).withAction("Check"));
+      this.buttonList.add(this.proxyButton = new UiRow(13, "Proxy", null).withIcon(Ui.Icon.GLOBE).withValue(() -> {
+         ProxyConfig proxy = this.networkProfile().getProxy();
+         return proxy == null ? "Direct" : proxy.getType().getLabel();
+      }));
+      this.buttonList.add(this.ipLockButton = new UiRow(14, "IP lock", null).withIcon(Ui.Icon.LOCK).withAction("Lock"));
       this.buttonList.add(this.copySessionButton = new UiRow(7, "Session", "name:uuid:token, for a Session account").withIcon(Ui.Icon.LOGIN).withAction("Copy"));
       this.buttonList.add(this.copyCodeButton = new UiRow(8, "Share code", "Obfuscated session for the paste button").withIcon(Ui.Icon.LOCK).withAction("Copy"));
       this.buttonList.add(this.copyTokenButton = new UiRow(10, "Access token", "Anyone holding it can play as this account").withIcon(Ui.Icon.UNLOCK).withAction("Copy"));
@@ -109,15 +122,16 @@ public final class ViewAccountScreen extends GuiScreen {
       List<List<GuiButton>> groups = new ArrayList<>();
       groups.add(Arrays.asList(this.skinSettingsButton, this.capesButton, this.capeEditorButton));
       groups.add(Arrays.asList(this.refreshButton, this.banCheckButton));
+      groups.add(Arrays.asList(this.proxyButton, this.ipLockButton));
       groups.add(Arrays.asList(this.copySessionButton, this.copyCodeButton, this.copyTokenButton, this.copyUuidButton));
       groups.add(Arrays.asList(this.moveButton, this.deleteButton));
-      String[] titles = {"Appearance", "Session", "Share", "Manage"};
+      String[] titles = {"Appearance", "Session", "Network", "Share", "Manage"};
       this.cards.clear();
       this.cardTitles.clear();
       int[] columnY = {UiPage.CONTENT_TOP - this.scroll, UiPage.CONTENT_TOP - this.scroll};
       int tallest = 0;
       for (int i = 0; i < groups.size(); i++) {
-         int column = twoColumns ? (i < 2 ? 0 : 1) : 0;
+         int column = twoColumns ? (i < 3 ? 0 : 1) : 0;
          int cardLeft = sectionsLeft + column * (columnWidth + CARD_GAP);
          int cardTop = columnY[column];
          int cardHeight = UiPage.cardHeight(false, groups.get(i).size());
@@ -152,7 +166,14 @@ public final class ViewAccountScreen extends GuiScreen {
          && AltManagerUtils.MINECRAFT_USERNAME_PATTERN.matcher(this.usernameField.getText()).matches()
          && !busy;
       this.skinSettingsButton.enabled = this.backButton.enabled = this.deleteButton.enabled = this.moveButton.enabled = this.refreshButton.enabled = this.banCheckButton.enabled = this.capeEditorButton.enabled = this.capesButton.enabled = !busy;
+      this.proxyButton.enabled = this.ipLockButton.enabled = !busy;
       ((UiRow)this.capeEditorButton).setAction(this.capeEditorLink == null ? "Open" : "Copy link");
+      NetworkProfile network = this.networkProfile();
+      this.proxyButton.setDescription(network.getProxy() == null ? "Joins servers from your own IP" : "Joins through " + network.getProxy().getAddress());
+      this.ipLockButton.setDescription(network.isIpLocked()
+         ? "No other account can join from " + network.getLockedIp()
+         : "Reserve the IP " + (network.getProxy() == null ? "you're on" : "of its proxy") + " for this account");
+      this.ipLockButton.setAction(network.isIpLocked() ? "Unlock" : "Lock");
    }
 
    public void updateScreen() {
@@ -268,6 +289,10 @@ public final class ViewAccountScreen extends GuiScreen {
                this.setStatus(EnumChatFormatting.GREEN + "Moved to " + repository.getName() + ".");
             }
          }));
+      } else if (guibutton == this.proxyButton) {
+         this.mc.displayGuiScreen(new ProxyScreen(this.altManager, this, this.account));
+      } else if (guibutton == this.ipLockButton) {
+         this.toggleIpLock();
       } else if (guibutton == this.banCheckButton) {
          this.taskLock.execute(this.account::startBanCheck);
       } else if (guibutton == this.capeEditorButton) {
@@ -286,6 +311,41 @@ public final class ViewAccountScreen extends GuiScreen {
          GuiScreen.setClipboardString(this.account.getUuid().toString());
          this.setStatus(EnumChatFormatting.GREEN + "Copied the UUID to the clipboard.");
       }
+   }
+
+   private NetworkProfile networkProfile() {
+      return this.altManager.getStorageManager().getNetworkProfile(this.account.getUuid());
+   }
+
+   /** Locks the account to the IP servers see from it now (its proxy's, if it has one), or lifts the lock. */
+   private void toggleIpLock() {
+      StorageManager storage = this.altManager.getStorageManager();
+      NetworkProfile profile = this.networkProfile();
+      if (profile.isIpLocked()) {
+         storage.setNetworkProfile(this.account, profile.withLockedIp(null));
+         this.setStatus(EnumChatFormatting.GREEN + "Unlocked. Any account can join from " + profile.getLockedIp() + " again.");
+         return;
+      }
+      ProxyConfig proxy = profile.getProxy();
+      this.statusRenderer.setStatus("Checking which IP " + (proxy == null ? "you're on" : "the proxy uses") + "...", 10000);
+      this.taskLock.execute(() -> {
+         String ip;
+         try {
+            ip = PublicIpLookup.lookupFresh(proxy);
+         } catch (IOException failure) {
+            this.setStatus(EnumChatFormatting.RED + failure.getMessage());
+            return;
+         }
+         this.mc.addScheduledTask(() -> {
+            UUID holder = IpLockPolicy.holderOf(storage.getIpLocks(), ip, this.account.getUuid());
+            if (holder != null) {
+               this.setStatus(EnumChatFormatting.RED + ip + " is already locked to " + storage.getNetworkProfile(holder).getUsername() + ".");
+               return;
+            }
+            storage.setNetworkProfile(this.account, this.networkProfile().withLockedIp(ip));
+            this.setStatus(EnumChatFormatting.GREEN + "Locked to " + ip + ". Other accounts can't join servers from it now.");
+         });
+      });
    }
 
    private void changeUsername() {

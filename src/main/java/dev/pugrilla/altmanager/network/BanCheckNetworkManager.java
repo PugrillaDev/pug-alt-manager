@@ -13,6 +13,7 @@ import io.netty.channel.epoll.Epoll;
 import io.netty.channel.epoll.EpollSocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.util.concurrent.GenericFutureListener;
+import java.io.IOException;
 import java.math.BigInteger;
 import java.net.InetAddress;
 import java.security.PublicKey;
@@ -117,7 +118,8 @@ public final class BanCheckNetworkManager extends NetworkManager {
 
       super.closeChannel(ichatcomponent);
    }
-   public static BanCheckNetworkManager connect(AltManager altmanager, Session session, InetAddress inetaddress, int i, Consumer<IChatComponent> consumer) {
+   /** Connects through the account's proxy; throws when the account's IP lock forbids joining from this IP. */
+   public static BanCheckNetworkManager connect(AltManager altmanager, Session session, InetAddress inetaddress, int i, Consumer<IChatComponent> consumer) throws IOException {
       BanCheckNetworkManager BanCheckNetworkManager = new BanCheckNetworkManager(altmanager, session, consumer);
       Class<? extends Channel> oclass;
       LazyLoadBase lazyloadbase;
@@ -129,9 +131,8 @@ public final class BanCheckNetworkManager extends NetworkManager {
          lazyloadbase = CLIENT_NIO_EVENTLOOP;
       }
 
-      ((Bootstrap)((Bootstrap)((Bootstrap)new Bootstrap().option(io.netty.channel.ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000).group((EventLoopGroup)lazyloadbase.getValue())).handler(new BanCheckChannelInitializer(BanCheckNetworkManager))).channel(oclass))
-         .connect(inetaddress, i)
-         .syncUninterruptibly();
+      Bootstrap bootstrap = (Bootstrap)((Bootstrap)((Bootstrap)new Bootstrap().option(io.netty.channel.ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000).group((EventLoopGroup)lazyloadbase.getValue())).handler(new BanCheckChannelInitializer(BanCheckNetworkManager))).channel(oclass);
+      ConnectionRouter.route(altmanager, bootstrap, inetaddress, i, session.getProfile().getId(), session.getUsername(), false).syncUninterruptibly();
       return BanCheckNetworkManager;
    }
 }

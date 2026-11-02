@@ -11,24 +11,41 @@ import dev.pugrilla.altmanager.gui.CapesScreen;
 import dev.pugrilla.altmanager.gui.CreateRepositoryScreen;
 import dev.pugrilla.altmanager.gui.ManageRepositoryScreen;
 import dev.pugrilla.altmanager.gui.PreferencesScreen;
+import dev.pugrilla.altmanager.gui.ProxyScreen;
 import dev.pugrilla.altmanager.gui.SelectRepositoryScreen;
 import dev.pugrilla.altmanager.gui.SkinCustomizationScreen;
 import dev.pugrilla.altmanager.gui.ViewAccountScreen;
+import dev.pugrilla.altmanager.client.MinecraftReflection;
+import dev.pugrilla.altmanager.core.ConnectionTransformer;
 import dev.pugrilla.altmanager.network.HypixelBanHandler;
+import dev.pugrilla.altmanager.network.NetworkProfile;
+import dev.pugrilla.altmanager.network.ProxyConfig;
 import dev.pugrilla.altmanager.storage.FileStorageManager;
 import dev.pugrilla.altmanager.storage.RepositoryEncryption;
 
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.network.EnumConnectionState;
+import net.minecraft.network.NetworkManager;
+import net.minecraft.network.handshake.client.C00Handshake;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ScreenShotHelper;
+import net.minecraft.util.Session;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Loader;
@@ -139,6 +156,9 @@ public final class SmokeTestMod {
       storage.setBanExpiry(this.alpha.getUuid(), HypixelBanHandler.NOT_BANNED);
       storage.setBanExpiry(this.bravo.getUuid(), now + 86400000L);
       storage.setBanExpiry(this.charlie.getUuid(), HypixelBanHandler.PERMANENT_BAN);
+      storage.setNetworkProfile(this.alpha, NetworkProfile.NONE
+         .withProxy(new ProxyConfig(ProxyConfig.Type.SOCKS5, "proxy.example.com", 1080, "smoke", "secret"))
+         .withLockedIp("203.0.113.7"));
       AltManagerScreen main = this.manager.getMainScreen();
       Minecraft minecraft = Minecraft.getMinecraft();
 
@@ -165,6 +185,9 @@ public final class SmokeTestMod {
       });
       this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.alpha)));
       this.steps.add(() -> main.openChild(new ViewAccountScreen(this.manager, main, this.bravo)));
+      this.steps.add(() -> main.openChild(new ProxyScreen(this.manager, main, this.alpha)));
+      this.steps.add(() -> main.openChild(new ProxyScreen(this.manager, main, this.charlie)));
+      this.steps.add(() -> this.checkProxyRouting(minecraft, storage));
       this.steps.add(() -> main.openChild(new SkinCustomizationScreen(main, this.charlie, this.manager)));
       this.steps.add(() -> main.openChild(new CapesScreen(this.manager, main, this.charlie)));
       for (AccountType type : AccountType.values()) {
@@ -219,6 +242,70 @@ public final class SmokeTestMod {
          }
          minecraft.displayGuiScreen(new GuiMainMenu());
       });
+   }
+
+   /**
+    * Joins a made-up public address through a local SOCKS5 proxy with the real NetworkManager: proves the coremod
+    * routes vanilla connections and that the proxied channel carries Minecraft packets.
+    */
+   private void checkProxyRouting(Minecraft minecraft, FileStorageManager storage) {
+      NetworkManager.class.getName();
+      if (ConnectionTransformer.getRewrittenCalls() != 1) {
+         throw new IllegalStateException("The coremod did not route NetworkManager's connect call");
+      }
+      Session previous = minecraft.getSession();
+      // With no IP locks the router skips the public IP lookup, so the fake proxy sees only the join.
+      NetworkProfile alphaNetwork = storage.getNetworkProfile(this.alpha.getUuid());
+      storage.setNetworkProfile(this.alpha, alphaNetwork.withLockedIp(null));
+      SessionAccount joiner = new SessionAccount("SmokeProxy", UUID.randomUUID(), "token");
+      this.plain.addAccount(joiner);
+      NetworkManager connection = null;
+      try (ServerSocket proxy = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+         CompletableFuture<String> seen = new CompletableFuture<>();
+         Thread fake = new Thread(() -> {
+            try (Socket client = proxy.accept()) {
+               DataInputStream in = new DataInputStream(client.getInputStream());
+               OutputStream out = client.getOutputStream();
+               in.readFully(new byte[3]);
+               out.write(new byte[]{5, 0});
+               byte[] request = new byte[10];
+               in.readFully(request);
+               String target = (request[4] & 0xFF) + "." + (request[5] & 0xFF) + "." + (request[6] & 0xFF) + "." + (request[7] & 0xFF)
+                  + ":" + ((request[8] & 0xFF) << 8 | request[9] & 0xFF);
+               out.write(new byte[]{5, 0, 0, 1, 0, 0, 0, 0, 0, 0});
+               out.flush();
+               in.readUnsignedByte();
+               seen.complete(target + " packet " + in.readUnsignedByte());
+            } catch (Exception failure) {
+               seen.completeExceptionally(failure);
+            }
+         }, "Smoke SOCKS5");
+         fake.setDaemon(true);
+         fake.start();
+         storage.setNetworkProfile(joiner, NetworkProfile.NONE.withProxy(new ProxyConfig(ProxyConfig.Type.SOCKS5, "127.0.0.1", proxy.getLocalPort(), "", "")));
+         MinecraftReflection.setMinecraftSession(minecraft, joiner.createSessionObject());
+         connection = NetworkManager.createNetworkManagerAndConnect(InetAddress.getByName("203.0.113.1"), 25565, false);
+         connection.sendPacket(new C00Handshake(47, "203.0.113.1", 25565, EnumConnectionState.LOGIN));
+         long deadline = System.currentTimeMillis() + 5000L;
+         while (!seen.isDone() && System.currentTimeMillis() < deadline) {
+            connection.processReceivedPackets();
+            Thread.sleep(20L);
+         }
+         String result = seen.get(1, TimeUnit.SECONDS);
+         if (!result.equals("203.0.113.1:25565 packet 0")) {
+            throw new IllegalStateException("Proxied connection carried " + result);
+         }
+         LOGGER.info("Proxy routing verified: {}", result);
+      } catch (Exception failure) {
+         throw new IllegalStateException("Proxy routing failed", failure);
+      } finally {
+         if (connection != null) {
+            connection.closeChannel(new ChatComponentText("Smoke test finished"));
+         }
+         MinecraftReflection.setMinecraftSession(minecraft, previous);
+         this.plain.deleteAccount(joiner);
+         storage.setNetworkProfile(this.alpha, alphaNetwork);
+      }
    }
 
    private static void key(GuiScreen screen, int keyCode) {

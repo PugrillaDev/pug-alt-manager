@@ -11,6 +11,7 @@ import dev.pugrilla.altmanager.gui.PlayerHeadRenderer;
 import dev.pugrilla.altmanager.gui.Ui;
 import dev.pugrilla.altmanager.network.BanCheckNetworkManager;
 import dev.pugrilla.altmanager.network.HypixelBanHandler;
+import dev.pugrilla.altmanager.network.NetworkProfile;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 
 import java.io.ByteArrayInputStream;
@@ -281,6 +282,13 @@ public abstract class AbstractAccount implements IGuiListEntry {
       if (active) {
          chipRight -= Ui.chip("ACTIVE", chipRight, chipTop, Ui.ACCENT, true) + 4;
       }
+      NetworkProfile network = this.getNetworkProfile();
+      if (network.isIpLocked()) {
+         chipRight -= Ui.chip("IP LOCKED", chipRight, chipTop, Ui.ACCENT, false) + 4;
+      }
+      if (network.getProxy() != null) {
+         chipRight -= Ui.chip("PROXY", chipRight, chipTop, Ui.INFO, false) + 4;
+      }
 
       // Left column: head, name, then status or last use.
       int headSize = 18;
@@ -513,6 +521,10 @@ public abstract class AbstractAccount implements IGuiListEntry {
       }
    }
 
+   public NetworkProfile getNetworkProfile() {
+      return this.repository == null ? NetworkProfile.NONE : this.repository.getAltManager().getStorageManager().getNetworkProfile(this.uuid);
+   }
+
    public long getBanExpiry() {
       return this.repository.getAltManager().getStorageManager().getBanExpiry(this.getUuid());
    }
@@ -543,9 +555,16 @@ public abstract class AbstractAccount implements IGuiListEntry {
       }
 
       CountDownLatch countdownlatch = new CountDownLatch(1);
-      BanCheckNetworkManager networkManager = BanCheckNetworkManager.connect(altmanager, this.createSessionObject(), inetaddress, 25565, reason -> {
-         countdownlatch.countDown();
-      });
+      BanCheckNetworkManager networkManager;
+      try {
+         networkManager = BanCheckNetworkManager.connect(altmanager, this.createSessionObject(), inetaddress, 25565, reason -> {
+            countdownlatch.countDown();
+         });
+      } catch (IOException failure) {
+         altmanager.getLogger().warn("Ban check for {} did not connect: {}", this.username, failure.getMessage());
+         Minecraft.getMinecraft().addScheduledTask(() -> altmanager.getMainScreen().setStatus("Ban check stopped: " + failure.getMessage()));
+         return;
+      }
       networkManager.setNetHandler(new NetHandlerLoginClient(networkManager, Minecraft.getMinecraft(), null));
       networkManager.sendPacket(new C00Handshake(47, "mc.hypixel.net.", 25565, EnumConnectionState.LOGIN));
       networkManager.sendPacket(new C00PacketLoginStart(this.createSessionObject().getProfile()));

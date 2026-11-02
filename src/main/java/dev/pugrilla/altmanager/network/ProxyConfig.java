@@ -74,11 +74,6 @@ public final class ProxyConfig {
       return (this.host.indexOf(':') >= 0 ? "[" + this.host + "]" : this.host) + ":" + this.port;
    }
 
-   /** Identifies the exit point for caching IP lookups; credentials matter because some providers rotate by user. */
-   String cacheKey() {
-      return this.type + "|" + this.host.toLowerCase(Locale.ROOT) + "|" + this.port + "|" + this.username;
-   }
-
    /**
     * Reads the formats proxy providers hand out: {@code host:port}, {@code host:port:user:pass},
     * {@code user:pass@host:port}, each optionally prefixed with {@code socks5://} or {@code http://}.
@@ -193,7 +188,7 @@ public final class ProxyConfig {
 
    @Override
    public int hashCode() {
-      return this.cacheKey().hashCode() * 31 + this.password.hashCode();
+      return java.util.Objects.hash(this.type, this.host, this.port, this.username, this.password);
    }
 
    @Override

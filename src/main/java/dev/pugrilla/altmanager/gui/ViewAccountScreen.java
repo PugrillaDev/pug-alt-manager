@@ -331,7 +331,7 @@ public final class ViewAccountScreen extends GuiScreen {
       this.taskLock.execute(() -> {
          String ip;
          try {
-            ip = PublicIpLookup.lookupFresh(proxy);
+            ip = PublicIpLookup.lookup(proxy);
          } catch (IOException failure) {
             this.setStatus(EnumChatFormatting.RED + failure.getMessage());
             return;

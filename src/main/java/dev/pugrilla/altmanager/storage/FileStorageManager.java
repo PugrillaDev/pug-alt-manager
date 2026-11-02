@@ -7,7 +7,6 @@ import dev.pugrilla.altmanager.account.AccountType;
 import dev.pugrilla.altmanager.AltManager;
 import dev.pugrilla.altmanager.gui.AccountDoubleClickAction;
 import dev.pugrilla.altmanager.network.NetworkProfile;
-import dev.pugrilla.altmanager.network.PublicIpLookup;
 import dev.pugrilla.altmanager.skin.SkinVariant;
 import dev.pugrilla.altmanager.util.AltManagerUtils;
 
@@ -545,7 +544,6 @@ public final class FileStorageManager implements StorageManager {
       } else {
          this.networkProfiles.put(account.getUuid(), profile.withUsername(account.getUsername()));
       }
-      PublicIpLookup.forget();
       for (AccountRepository repository : this.repositories) {
          repository.invalidateViewingAccountList();
       }

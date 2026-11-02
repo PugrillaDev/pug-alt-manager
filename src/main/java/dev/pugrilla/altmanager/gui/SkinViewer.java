@@ -26,7 +26,7 @@ public final class SkinViewer {
    private static final java.nio.FloatBuffer AMBIENT = org.lwjgl.BufferUtils.createFloatBuffer(4);
 
    private float yaw = -25.0F;
-   private float pitch = -8.0F;
+   private float pitch = 8.0F;
    private boolean animating = true;
    private boolean showCape = true;
    private boolean dragging;
@@ -53,8 +53,10 @@ public final class SkinViewer {
       }
       if (this.dragging) {
          if (Mouse.isButtonDown(0)) {
-            this.yaw += (mouseX - this.lastMouseX) * 1.6F;
-            this.pitch = MathHelper.clamp_float(this.pitch - (mouseY - this.lastMouseY) * 1.2F, -35.0F, 35.0F);
+            // The model's depth axis is mirrored (scale z by -S), which reverses rotation: subtracting the yaw
+            // and adding the pitch makes the model follow the cursor like a grabbed object.
+            this.yaw -= (mouseX - this.lastMouseX) * 1.6F;
+            this.pitch = MathHelper.clamp_float(this.pitch + (mouseY - this.lastMouseY) * 1.2F, -35.0F, 35.0F);
             this.lastMouseX = mouseX;
             this.lastMouseY = mouseY;
          } else {

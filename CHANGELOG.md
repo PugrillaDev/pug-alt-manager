@@ -2,6 +2,16 @@
 
 All notable changes to Pug Alt Manager are documented here.
 
+## 1.3.1 - 2026-12-03
+
+### Fixed
+
+- Cookie login follows Microsoft's redirect chain through `login.microsoftonline.com` instead of assuming two redirects after the Xbox login URL.
+- Each cookie login keeps its own cookie store, respects cookie domains, paths and expiration, and applies cookies returned during sign-in.
+- Xbox callback parsing supports URL-encoded query or fragment parameters, unpadded Base64, and reordered JSON fields.
+- Cookie files preserve empty values and support UTF-8 byte order marks, HttpOnly rows, and Windows, Unix or classic Mac line endings.
+- Microsoft sign-in pages, rate limits, and service failures produce distinct messages without logging authentication secrets. Accounts requiring browser interaction can use Microsoft Browser sign-in or freshly exported cookies.
+
 ## 1.3 - 2026-10-28
 
 ### Added

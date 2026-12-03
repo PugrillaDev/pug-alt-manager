@@ -1,7 +1,6 @@
 package dev.pugrilla.altmanager.account;
 
-import dev.pugrilla.altmanager.auth.Cookie;
-import dev.pugrilla.altmanager.auth.CookieRedirectRequest;
+import dev.pugrilla.altmanager.auth.CookieLoginRequest;
 import dev.pugrilla.altmanager.auth.CookieUtils;
 import dev.pugrilla.altmanager.auth.MinecraftLoginRequest;
 import dev.pugrilla.altmanager.auth.MinecraftLoginResponse;
@@ -10,8 +9,6 @@ import dev.pugrilla.altmanager.auth.MinecraftOwnershipResponse;
 import dev.pugrilla.altmanager.auth.MinecraftProfileRequest;
 import dev.pugrilla.altmanager.auth.MinecraftProfileResponse;
 import dev.pugrilla.altmanager.auth.NoMinecraftProfileException;
-import dev.pugrilla.altmanager.auth.XboxLoginUrlRequest;
-import dev.pugrilla.altmanager.auth.XboxTokenRequest;
 import dev.pugrilla.altmanager.auth.XboxTokenResponse;
 import dev.pugrilla.altmanager.network.HttpRequestException;
 
@@ -19,7 +16,6 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.UUID;
 import net.minecraft.util.Session;
 public final class CookieAccount extends AbstractAccount {
@@ -31,24 +27,7 @@ public final class CookieAccount extends AbstractAccount {
 
    public CookieAccount(String s) {
       this("UninitAcc", AbstractAccount.NIL_UUID, "");
-      String[] astring = CookieUtils.splitLines(s);
-      StringBuilder stringbuilder = new StringBuilder();
-
-      for (int i = 0; i < astring.length; i++) {
-         String s1 = astring[i];
-         String[] astring1 = s1.split("\t");
-         if (astring1.length >= 6) {
-            String s2 = astring1[0];
-            if (CookieUtils.isLiveDomain(s2)) {
-               stringbuilder.append(s1);
-               if (i < astring.length - 1) {
-                  stringbuilder.append("\n");
-               }
-            }
-         }
-      }
-
-      this.cookieHeader = stringbuilder.toString();
+      this.cookieHeader = CookieUtils.normalizeCookieFile(s);
    }
 
    public CookieAccount(byte[] abyte) {
@@ -65,34 +44,8 @@ public final class CookieAccount extends AbstractAccount {
          return new LoginResult(LoginResponseType.CORRUPT_DATA);
       }
 
-      String s;
       try {
-         s = new XboxLoginUrlRequest().send();
-      } catch (HttpRequestException exception) {
-         return new LoginResult(LoginResponseType.RATE_LIMITED);
-      }
-
-      List list = CookieUtils.parseCookieHeader(this.cookieHeader);
-      StringBuilder stringbuilder = new StringBuilder();
-
-      for (int i = 0; i < list.size(); i++) {
-         Cookie Cookie = (Cookie)list.get(i);
-         if (i == list.size() - 1) {
-            stringbuilder.append(Cookie.toString().trim());
-         } else {
-            stringbuilder.append(Cookie.toString().trim()).append("; ");
-         }
-      }
-
-      String s3 = stringbuilder.toString().trim();
-
-      try {
-         String s4 = new CookieRedirectRequest(s, s3).send();
-         if (s4 == null) {
-            return new LoginResult(LoginResponseType.INVALID_ACCOUNT);
-         }
-
-         XboxTokenResponse XboxTokenResponse = new XboxTokenRequest(s4, s3).send();
+         XboxTokenResponse XboxTokenResponse = new CookieLoginRequest(this.cookieHeader).send();
          String s1 = XboxTokenResponse.getXbl();
          MinecraftLoginResponse MinecraftLoginResponse = new MinecraftLoginRequest(s1).send();
          String s2 = MinecraftLoginResponse.accessToken;
@@ -109,8 +62,18 @@ public final class CookieAccount extends AbstractAccount {
                ? new LoginResult(new Session(null, null, s2, "mojang"), LoginResponseType.NO_MINECRAFT_PROFILE)
                : new LoginResult(new Session(null, null, s2, "mojang"), LoginResponseType.DOES_NOT_OWN_MINECRAFT);
          }
-      } catch (HttpRequestException HttpRequestException) {
-         HttpRequestException.printStackTrace();
+      } catch (CookieLoginRequest.Failure failure) {
+         switch (failure.getType()) {
+            case RATE_LIMITED:
+               return new LoginResult(LoginResponseType.RATE_LIMITED);
+            case NETWORK_ERROR:
+               return new LoginResult(LoginResponseType.NETWORK_ERROR);
+            case BROWSER_SIGN_IN_REQUIRED:
+               return new LoginResult(LoginResponseType.BROWSER_SIGN_IN_REQUIRED);
+            default:
+               return new LoginResult(LoginResponseType.INVALID_ACCOUNT);
+         }
+      } catch (HttpRequestException failure) {
          return new LoginResult(LoginResponseType.INVALID_ACCOUNT);
       }
    }

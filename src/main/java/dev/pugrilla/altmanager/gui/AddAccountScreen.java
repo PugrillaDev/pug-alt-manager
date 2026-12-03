@@ -360,7 +360,7 @@ public final class AddAccountScreen extends GuiScreen {
 
       arraylist.removeIf(CookieAccount::isEmpty);
       if (arraylist.isEmpty()) {
-         this.statusRenderer.setStatus("No live.com cookies were found in the selected file" + (list.size() > 1 ? "s" : "") + ".", 5000);
+         this.statusRenderer.setStatus("No Microsoft sign-in cookies were found in the selected file" + (list.size() > 1 ? "s" : "") + ".", 5000);
          return null;
       } else {
          return arraylist;
